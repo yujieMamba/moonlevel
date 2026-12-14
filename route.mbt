@@ -1,0 +1,65 @@
+///|
+pub(all) struct RoutePoint {
+  point : Int32
+  variance_fraction : Double
+  correction : Double
+  elevation : Estimate
+}
+
+///|
+/// A single open chain with exact end heights. Independent leg variances
+/// determine the correction fractions and the conditional interior variance.
+pub fn balance_route(
+  legs : Array[Shot],
+  initial : Double,
+  final_height : Double,
+) -> Array[RoutePoint] raise LevelError {
+  check_value(initial)
+  check_value(final_height)
+  guard !legs.is_empty() && legs.length() < 256 else {
+    raise Invalid("route length")
+  }
+  let mut total = 0.0
+  let mut rise = 0.0
+  let seen = Array::make(256, false)
+  let mut last = legs[0].start
+  for e in legs {
+    check_shot(e, 256)
+    guard e.start == last else { raise Invalid("route discontinuity") }
+    seen[e.start] = true
+    guard !seen[e.end] else { raise Invalid("route revisits point") }
+    last = e.end
+    rise += e.rise
+    total += e.sigma * e.sigma
+  }
+  let error = final_height - initial - rise
+  let mut variance = 0.0
+  let mut raw = initial
+  let result = [
+    RoutePoint::{
+      point: legs[0].start,
+      variance_fraction: 0.0,
+      correction: 0.0,
+      elevation: { value: initial, sigma: 0.0, },
+    },
+  ]
+  for i, e in legs {
+    raw += e.rise
+    variance += e.sigma * e.sigma
+    let fraction = variance / total
+    let correction = error * fraction
+    let value = if i == legs.length() - 1 {
+      final_height
+    } else {
+      raw + correction
+    }
+    let sigma = (variance * (1.0 - fraction)).sqrt()
+    result.push({
+      point: e.end,
+      variance_fraction: fraction,
+      correction,
+      elevation: { value, sigma, },
+    })
+  }
+  result
+}
