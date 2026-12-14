@@ -9,14 +9,15 @@ pub(all) struct Component {
 ///|
 priv struct Link {
   other : Int32
+  index : Int32
 }
 
 ///|
 fn Network::adjacency(self : Network) -> Array[Array[Link]] {
   let graph : Array[Array[Link]] = Array::makei(self.count, _ => [])
-  for e in self.edges {
-    graph[e.start].push({ other: e.end, })
-    graph[e.end].push({ other: e.start, })
+  for i, e in self.edges {
+    graph[e.start].push({ other: e.end, index: i, })
+    graph[e.end].push({ other: e.start, index: i, })
   }
   graph
 }
