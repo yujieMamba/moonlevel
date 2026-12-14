@@ -1,0 +1,5 @@
+import {
+  "yujieMamba/moonlevel" @level,
+}
+
+pkgtype(kind: "executable")
