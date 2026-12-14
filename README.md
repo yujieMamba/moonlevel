@@ -1,0 +1,99 @@
+# MoonLevel · 水准网平差与高程不确定度
+
+同一段路从 A 经 B 到 C 测得高差 1.503 米，直接测 A 到 C 却只有 1.500 米。两条路线相差 3 毫米，该把改正数分给谁？MoonLevel 用测段的观测标准差确定权重，给出各点高程、每段改正数和结果的不确定度。适用于小型水准网、外业复核和多期监测程序。
+
+## 安装与第一次计算
+
+使用 `moonc 0.10.22+124d61d05`、`moon` 和 `moonrun 0.1.20261119`。除随工具链提供的 Core 外，无需其他运行库。JS 运行示例需 Node.js，native 需要可用的 C 编译器。
+
+```sh
+moon new demo --user test --name demo
+cd demo
+moon add yujieMamba/moonlevel@0.1.0
+```
+
+把 `cmd/main/moon.pkg` 替换为以下内容。
+
+```moonbit
+import {
+  "yujieMamba/moonlevel" @level,
+}
+
+pkgtype(kind: "executable")
+```
+
+把 `cmd/main/main.mbt` 替换为以下程序。A 的已知高程是 100 米，三段的标准差均为 2 毫米。
+
+```moonbit
+fn run() -> Unit raise @level.LevelError {
+  let book = @level.parse_survey("M,A,100\nD,A,B,1.002,2\nD,B,C,0.501,2\nD,A,C,1.500,2")
+  let output = book.report(3.0)
+  println(output.heights)
+  println(output.residuals)
+  println(output.checks)
+}
+
+fn main {
+  run() catch { _ => abort("invalid survey") }
+}
+```
+
+```sh
+moon run cmd/main --target wasm-gc --deny-warn
+```
+
+第一张表中 B 为 101.001 米，C 为 101.501 米，标准差均约 1.633 毫米。第二张表按输入顺序给出约 −1、−1、+1 毫米的改正数。第三张表的回路闭合差约 3 毫米，标准差约 3.464 毫米。末位舍入因后端而异。
+
+## 输入约定
+
+- `M,点名,固定高程米` 和 `D,起点,终点,高差米,标准差毫米` 每行一条。高差等于终点减起点。**直接构造 `Shot` 时 `sigma` 用米**，表格解析器负责毫米到米的换算。
+- 点名按首次出现顺序从 0 编号，区分大小写。限 1 到 48 个 ASCII 字母、数字、下划线或连字符。允许空行、整行 `#` 注释、字段两侧空白。只收定点十进制，不支持引号、科学计数法或本地化小数点。
+- 输入总长度不超过 2,097,152 个字符串代码单元，每行至多 256，数值字段至多 24。2 到 256 个点、1 到 8192 个测段，允许重测，拒绝自环和重复控制点。高程、读数和观测高差绝对值上限为 1,000,000 米，测段标准差在 `[0.000001, 100]` 米内。
+- `Survey.report` 返回三段 CSV 文本，调用方自行保存。导入电子表格时将点名列设为文本，防止名称被自动转换。库不读文件、不发网络请求。处理外部数据时请在读入前限制输入大小。
+
+## 三种工作流
+
+|使用者|可运行程序|决策依据|
+|---|---|---|
+|外业质检|[field](examples/field/main.mbt) 用 `reduce_run` 汇总前后视读数与视距，再用 `check_pair` 核对往返方向|视准误差按毫米/米扣除，精度参数用毫米/√千米。示例往返差约 0.8 毫米，合并高差 0.9994 米。先检查 `accepted` 再使用合并值。|
+|内业平差|[adjustment](examples/adjustment/main.mbt) 用带点名观测表生成高程、残差和回路表|`correction` 为拟合高差减观测值，`z` 为空表示冗余度过低，无法据此判异常。`report(3.0)` 标出绝对标准化残差至少为 3 的测段。|
+|监测系统|[monitoring](examples/monitoring/main.mbt) 对齐两期点名，用 `changes` 比较，再用 `forecast` 估算补测收益|Q 点位移约 −16 毫米，超出示例阈值。额外直测预计可将本期 Q 点标准差降至约 1.633 毫米。每个候选方案单独评价。|
+
+## 从观测到精度
+
+1. `Network::new` 保存输入快照。用 `components` 检查连通分量，`critical_lines` 找出移除后会失去基准的测段。`closure` 支持沿反向行走，重复使用同一观测时按净系数计算方差。`circuits` 只枚举基本回路。单条附合路线可以直接用 `balance_route`。
+2. `adjust` 消去固定点，以路径高程为初值，最小化各测段改正数除以标准差后的平方和。对角缩放后用 Cholesky 分解求解。设自由点数为 n、测段数为 m，普通平差的时间为 O(m + n³)，空间为 O(m + n²)。`robust` 使用有权重下限的 Huber 迭代，应检查 `converged`，不会自动删除测段。
+3. `Solution.precision` 由同一分解求协方差。`elevation` 和 `difference` 返回估值及标准差。后者在相近方差相减时改用三角分解传播。`contrast` 可计算线性组合。`diagnose` 返回冗余度和单位权中误差，零自由度时后者为 `None`。先验精度不会再乘以该统计量。
+4. `budget` 分解单点方差，`bias_shift` 传播指定偏差，`omit` 估计留一影响，`check_benchmark` 释放一个控制点复核。`estimate_trend` 对独立多期估值拟合线性趋势，时间单位由调用方统一。完整签名见 [公开接口](pkg.generated.mbti)。
+
+### 适用范围和错误
+
+固定点视为精确，测段独立。每个分量至少要有一个基准。仅关心相对结果时可显式调用 `with_local_datums`，并记录其 `artificial` 点。跨期比较由调用方保证相同物理点、顺序、垂直基准及观测独立性，库检查点数与固定值。稳健解的精度基于最后的有效权重。
+
+处理 `LevelError` 时，`Invalid` 表示输入或参数不合法，`TooLarge` 表示规模越界，`Unanchored` 表示缺少基准，`Numeric` 表示数值条件不可靠。极端权比可能触发保护。该库使用稠密矩阵，不做空间坐标变换、相关测段联合平差或大规模稀疏解算。阈值由使用者确定，标记供复核，不代表规范认定。
+
+## 从仓库复现
+
+```sh
+moon version --all
+moon info
+moon fmt --check
+moon check --target wasm-gc --deny-warn
+moon build --target wasm-gc --deny-warn
+moon test --target wasm-gc --deny-warn
+moon run examples/field --target wasm-gc --deny-warn
+moon run examples/adjustment --target wasm-gc --deny-warn
+moon run examples/monitoring --target wasm-gc --deny-warn
+```
+
+将目标换成 `wasm`、`js` 或 `native` 可复现[四后端 CI](.github/workflows/ci.yml)。测试覆盖解析错误、无基准、病态权重、全固定点、256 点链、反向观测、独立期比较和补测预测。另用 Python 3 标准库的分数消元独立计算 24 组网络的 664 个高程与协方差参考值，转为小数后按绝对误差小于 `1e-8` 比较。可在仓库根目录重新生成并检查差异。
+
+```sh
+python3 tools/oracle.py
+moon fmt
+git diff --exit-code -- oracle_wbtest.mbt
+```
+
+## 来源和许可
+
+项目采用 [MIT](LICENSE)。参考 GNU Gama 手册对测段的定义，未移植其程序。依赖、生成数据及再分发说明见 [NOTICE.md](NOTICE.md)，能力比较见[选题记录](docs/competition/duplicate-check.md)，版本变化见[更新记录](CHANGELOG.md)。使用 OpenAI Codex 辅助选题、算法实现、测试、调试与文档编写。所有演示观测均为合成数据。

@@ -23,3 +23,7 @@ GitHub 指定 language:MoonBit，以 leveling/levelling/geodesy/surveying 并查
 |[moonpetri 0.1.4](https://mooncakes.io/docs/okMambaOut/moonpetri) 85|evidence.mbt 与 moonpetri_test，有限可达性、死锁见证|直接替代并发候选|
 
 对上述包的 README、接口、实现与测试反查 height difference、network adjustment、leveling network、levelling network、adjust_level，命中地形体积的参考高度范围错误。独立包以测段和精确控制点为模型，可在生成地形前单独运行，无需引入 LandXML、投影或曲线参数化。对照范围内未发现维护中的直接替代。
+
+## 发布前复核 · 2026-12-14
+
+按相同上限复查 moonlevel、leveling network、levelling network、水准网、高差平差、height adjustment、network adjustment，反查 reduce_run、parse_survey、balance_route、critical_lines 和 check_pair。后者达到 100 条上限，泛词匹配未穷尽。parse_survey 返回 5 项，其中地形近邻为上表已核查的 moontin。GitHub 对 leveling network、network adjustment、moonlevel 或水准网限定 MoonBit 仓库检索，唯一结果 [moonnet-lab](https://github.com/Ljh684/moonnet-lab) 处理 TCP 拥塞。复核范围内未见同一输入、平差过程与诊断输出的成熟替代。
