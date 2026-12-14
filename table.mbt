@@ -1,0 +1,125 @@
+///|
+/// A compact interchange table with stable point names, in order of first use.
+pub struct Survey {
+  priv names : Array[String]
+  priv net : Network
+}
+
+///|
+pub fn Survey::network(self : Survey) -> Network {
+  self.net
+}
+
+///|
+pub fn Survey::stations(self : Survey) -> Array[String] {
+  self.names.copy()
+}
+
+///|
+pub fn Survey::station(self : Survey, name : String) -> Int32 raise LevelError {
+  for i, s in self.names {
+    if s == name {
+      return i
+    }
+  }
+  raise Invalid("unknown station")
+}
+
+///|
+fn intern_station(
+  names : Array[String],
+  name : String,
+  line : Int32,
+) -> Int32 raise LevelError {
+  guard name.length() > 0 && name.length() <= 48 else {
+    raise Invalid("line \{line}: station length")
+  }
+  for c in name {
+    guard c.is_ascii_digit() || c.is_ascii_alphabetic() || c == '_' || c == '-' else {
+      raise Invalid("line \{line}: station character")
+    }
+  }
+  for i, s in names {
+    if s == name {
+      return i
+    }
+  }
+  guard names.length() < 256 else { raise TooLarge("station count") }
+  names.push(name)
+  names.length() - 1
+}
+
+///|
+/// Simple fixed-point syntax is deliberate. Field records never accept
+/// exponents, NaN or locale-dependent separators.
+fn decimal(text : String, line : Int32) -> Double raise LevelError {
+  guard text.length() > 0 && text.length() <= 24 else {
+    raise Invalid("line \{line}: number length")
+  }
+  let mut scale = 1.0
+  let mut numerator = 0.0
+  let mut sign = 1.0
+  let mut dot = false
+  let mut digits = 0
+  for i, c in text.iter() {
+    if i == 0 && (c == '-' || c == '+') {
+      if c == '-' {
+        sign = -1.0
+      }
+    } else if c == '.' && !dot && digits > 0 {
+      dot = true
+    } else if c.is_ascii_digit() {
+      digits += 1
+      numerator = numerator * 10.0 + (c.to_int() - 48).to_double()
+      if dot {
+        scale *= 10.0
+      }
+    } else {
+      raise Invalid("line \{line}: invalid decimal")
+    }
+  }
+  guard digits > 0 && digits <= 15 && (!dot || scale > 1.0) else {
+    raise Invalid("line \{line}: decimal precision")
+  }
+  sign * numerator / scale
+}
+
+///|
+/// M,name,height_m or D,start,end,rise_m,sigma_mm. Whitespace around
+/// fields is ignored. No quotes or embedded field separators are permitted.
+pub fn parse_survey(text : String) -> Survey raise LevelError {
+  guard text.length() <= 2097152 else { raise TooLarge("survey input") }
+  let names = []
+  let marks = []
+  let shots = []
+  let mut line = 0
+  for row in text.split("\n") {
+    line += 1
+    guard row.length() <= 256 else {
+      raise TooLarge("line \{line}: record length")
+    }
+    let body = row.trim()
+    if body.length() == 0 || body.has_prefix("#") {
+      continue
+    }
+    let fields = body.split(",").map(x => x.trim().to_owned()).collect()
+    match fields {
+      ["M", name, h] => {
+        guard marks.length() < 256 else { raise TooLarge("mark count") }
+        let point = intern_station(names, name, line)
+        let height = decimal(h, line)
+        marks.push(Mark::{ point, height, })
+      }
+      ["D", a, b, h, s] => {
+        guard shots.length() < 8192 else { raise TooLarge("shot count") }
+        let start = intern_station(names, a, line)
+        let end = intern_station(names, b, line)
+        let rise = decimal(h, line)
+        let sigma = decimal(s, line) / 1000.0
+        shots.push(Shot::{ start, end, rise, sigma, })
+      }
+      _ => raise Invalid("line \{line}: expected M or D record")
+    }
+  }
+  { names, net: Network::new(names.length(), marks, shots), }
+}
