@@ -1,0 +1,255 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "yujieMamba/moonlevel"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn balance_route(Array[Shot], Double, Double) -> Array[RoutePoint] raise LevelError
+
+pub fn check_pair(Shot, Shot, Double) -> PairCheck raise LevelError
+
+pub fn estimate_trend(Array[Epoch]) -> Trend raise LevelError
+
+pub fn parse_survey(String) -> Survey raise LevelError
+
+pub fn reduce_run(Int32, Int32, Array[Reading], Double, collimation? : Double) -> Run raise LevelError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror LevelError {
+  Invalid(String)
+  Unanchored(Int32)
+  Numeric(String)
+  TooLarge(String)
+}
+
+// Types and methods
+pub(all) struct BenchmarkCheck {
+  point : Int32
+  published_height : Double
+  predicted : Estimate
+  discrepancy : Double
+  standardized : Double
+}
+
+pub(all) struct Circuit {
+  steps : Array[Step]
+  result : Closure
+}
+
+pub(all) struct Closure {
+  start : Int32
+  end : Int32
+  observed : Double
+  expected : Double
+  misclosure : Double
+  sigma : Double
+  standardized : Double
+}
+
+pub(all) struct Component {
+  points : Array[Int32]
+  controls : Array[Int32]
+  observations : Int32
+  cycles : Int32
+}
+
+pub(all) struct CriticalLine {
+  index : Int32
+  isolated : Array[Int32]
+}
+
+pub(all) struct Deletion {
+  index : Int32
+  predicted_rise : Double
+  innovation : Double
+  largest_shift : Double
+  most_affected : Int32?
+}
+
+pub(all) struct Diagnostics {
+  rows : Array[Residual]
+  weighted_sum : Double
+  degrees : Int32
+  unit_sigma : Double?
+}
+pub fn Diagnostics::flagged(Self, Double) -> Array[Int32] raise LevelError
+
+pub(all) struct Epoch {
+  time : Double
+  height : Estimate
+}
+
+pub(all) struct Estimate {
+  value : Double
+  sigma : Double
+}
+
+pub(all) struct Forecast {
+  proposal : Proposal
+  variance_reduction : Double
+  target_sigma : Double
+  trace_reduction : Double
+}
+
+pub(all) struct Mark {
+  point : Int32
+  height : Double
+}
+
+pub(all) struct Movement {
+  point : Int32
+  displacement : Estimate
+  standardized : Double?
+  flagged : Bool
+}
+
+pub struct Network {
+  // private fields
+}
+pub fn Network::adjust(Self) -> Solution raise LevelError
+pub fn Network::benchmark(Self, Int32) -> Double? raise LevelError
+pub fn Network::check_benchmark(Self, Int32) -> BenchmarkCheck raise LevelError
+pub fn Network::check_datum(Self) -> Unit raise LevelError
+pub fn Network::circuits(Self) -> Array[Circuit]
+pub fn Network::closure(Self, Array[Step]) -> Closure raise LevelError
+pub fn Network::components(Self) -> Array[Component]
+pub fn Network::critical_lines(Self) -> Array[CriticalLine] raise LevelError
+pub fn Network::new(Int32, Array[Mark], Array[Shot]) -> Self raise LevelError
+pub fn Network::observations(Self) -> Array[Shot]
+pub fn Network::robust(Self, k? : Double, tolerance? : Double, max_iterations? : Int32) -> RobustFit raise LevelError
+pub fn Network::size(Self) -> Int32
+pub fn Network::with_local_datums(Self) -> RelativeNetwork
+
+pub(all) struct PairCheck {
+  merged : Shot
+  disagreement : Double
+  sigma : Double
+  standardized : Double
+  accepted : Bool
+}
+
+pub struct Precision {
+  // private fields
+}
+pub fn Precision::bias_shift(Self, Int32, Array[Double]) -> Double raise LevelError
+pub fn Precision::budget(Self, Int32) -> Array[Sensitivity] raise LevelError
+pub fn Precision::changes(Self, Self, Double) -> Array[Movement] raise LevelError
+pub fn Precision::covariance(Self, Int32, Int32) -> Double raise LevelError
+pub fn Precision::diagnose(Self) -> Diagnostics raise LevelError
+pub fn Precision::difference(Self, Int32, Int32) -> Estimate raise LevelError
+pub fn Precision::elevation(Self, Int32) -> Estimate raise LevelError
+pub fn Precision::forecast(Self, Int32, Array[Proposal]) -> Array[Forecast] raise LevelError
+pub fn Precision::omit(Self, Int32) -> Deletion? raise LevelError
+
+pub(all) struct Proposal {
+  start : Int32
+  end : Int32
+  sigma : Double
+}
+
+pub(all) struct Reading {
+  back : Double
+  fore : Double
+  back_m : Double
+  fore_m : Double
+}
+
+pub(all) struct RelativeNetwork {
+  network : Network
+  artificial : Array[Int32]
+}
+
+pub(all) struct Residual {
+  index : Int32
+  fitted : Double
+  correction : Double
+  redundancy : Double
+  standardized : Double?
+}
+
+pub(all) struct RobustFit {
+  solution : Solution
+  weights : Array[Double]
+  iterations : Int32
+  converged : Bool
+  max_change : Double
+  objective : Double
+}
+
+pub(all) struct RoutePoint {
+  point : Int32
+  variance_fraction : Double
+  correction : Double
+  elevation : Estimate
+}
+
+pub(all) struct Run {
+  shot : Shot
+  distance_m : Double
+  imbalance_m : Double
+  max_imbalance_m : Double
+  turns : Array[Double]
+}
+
+pub(all) struct Sensitivity {
+  index : Int32
+  height_per_metre : Double
+  variance : Double
+  fraction : Double
+}
+
+pub(all) struct Shot {
+  start : Int32
+  end : Int32
+  rise : Double
+  sigma : Double
+}
+
+pub struct Solution {
+  // private fields
+}
+pub fn Solution::contrast(Self, Array[Term]) -> Estimate raise LevelError
+pub fn Solution::degrees(Self) -> Int32
+pub fn Solution::height(Self, Int32) -> Double raise LevelError
+pub fn Solution::precision(Self) -> Precision raise LevelError
+pub fn Solution::unknowns(Self) -> Array[Int32]
+
+pub(all) struct Step {
+  index : Int32
+  reverse : Bool
+}
+
+pub struct Survey {
+  // private fields
+}
+pub fn Survey::network(Self) -> Network
+pub fn Survey::report(Self, Double) -> Tables raise LevelError
+pub fn Survey::station(Self, String) -> Int32 raise LevelError
+pub fn Survey::stations(Self) -> Array[String]
+
+pub(all) struct Tables {
+  heights : String
+  residuals : String
+  checks : String
+}
+
+pub(all) struct Term {
+  point : Int32
+  coefficient : Double
+}
+
+pub(all) struct Trend {
+  reference_time : Double
+  reference_height : Estimate
+  rate : Estimate
+  weighted_sum : Double
+  degrees : Int32
+}
+pub fn Trend::predict(Self, Double) -> Estimate raise LevelError
+
+// Type aliases
+
+// Traits

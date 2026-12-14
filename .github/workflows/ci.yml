@@ -1,0 +1,53 @@
+name: MoonLevel verification
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  MOONBIT_INSTALL_VERSION: "0.10.22+124d61d05"
+jobs:
+  verify:
+    name: level-${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [js, wasm, wasm-gc, native]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned MoonBit
+        run: |
+          curl --retry 3 -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install.sh"
+          bash "$RUNNER_TEMP/install.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Verify all tool versions
+        run: |
+          moon version --all | tee "$RUNNER_TEMP/versions"
+          grep -F 'moon 0.1.20261119 (738607b' "$RUNNER_TEMP/versions"
+          grep -F 'moonrun 0.1.20261119 (738607b' "$RUNNER_TEMP/versions"
+          grep -F 'moonc v0.10.22+124d61d05' "$RUNNER_TEMP/versions"
+      - run: moon check --target ${{ matrix.target }} --deny-warn
+      - run: moon build --target ${{ matrix.target }} --deny-warn
+      - run: moon test --target ${{ matrix.target }} --deny-warn
+      - name: Exercise three survey workflows
+        run: |
+          for app in adjustment field monitoring; do
+            moon run "examples/$app" --target "${{ matrix.target }}" --deny-warn
+          done
+      - name: Check formatting and exported API
+        if: matrix.target == 'wasm-gc'
+        run: |
+          moon info
+          moon fmt --check
+          git diff --exit-code
+      - name: Regenerate exact rational controls
+        if: matrix.target == 'js'
+        run: |
+          python3 tools/oracle.py
+          moon fmt
+          git diff --exit-code
