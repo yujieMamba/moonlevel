@@ -63,11 +63,17 @@ pub fn Precision::difference(
   b : Int32,
 ) -> Estimate raise LevelError {
   let value = self.solution.height(b) - self.solution.height(a)
-  let variance = self.covariance(a, a) +
-    self.covariance(b, b) -
-    2.0 * self.covariance(a, b)
-  guard variance >= 0.0 else {
-    raise Numeric("lost precision in height contrast")
+  if a == b {
+    return { value, sigma: 0.0, }
+  }
+  let diagonal = self.covariance(a, a) + self.covariance(b, b)
+  let variance = diagonal - 2.0 * self.covariance(a, b)
+  // Subtracting nearly equal moments loses the short leg's variance.
+  if variance <= 1.0e-7 * diagonal {
+    return self.solution.contrast([
+      { point: b, coefficient: 1.0, },
+      { point: a, coefficient: -1.0, },
+    ])
   }
   { value, sigma: variance.sqrt(), }
 }
