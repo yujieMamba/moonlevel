@@ -6,7 +6,7 @@ pub(all) struct Circuit {
 
 ///|
 /// Form one independent cycle for each non-tree edge in a breadth-first forest.
-pub fn Network::circuits(self : Network) -> Array[Circuit] raise LevelError {
+pub fn Network::circuits(self : Network) -> Array[Circuit] {
   let adj = self.adjacency()
   let parent = Array::make(self.count, -1)
   let via = Array::make(self.count, -1)
@@ -57,7 +57,34 @@ pub fn Network::circuits(self : Network) -> Array[Circuit] raise LevelError {
     for j = tail.length() - 1; j >= 0; j = j - 1 {
       steps.push(tail[j])
     }
-    result.push(Circuit::{ steps, result: self.closure(steps), })
+    result.push(Circuit::{ steps, result: self.simple_closure(steps, e.start), })
   }
   result
+}
+
+///|
+/// A tree path plus a chord contains no repeated edge. Its variance can be
+/// accumulated directly without allocating a full edge vector per circuit.
+fn Network::simple_closure(
+  self : Network,
+  steps : Array[Step],
+  start : Int32,
+) -> Closure {
+  let mut sum = 0.0
+  let mut variance = 0.0
+  for step in steps {
+    let e = self.edges[step.index]
+    sum += if step.reverse { -e.rise } else { e.rise }
+    variance += e.sigma * e.sigma
+  }
+  let sigma = variance.sqrt()
+  {
+    start,
+    end: start,
+    observed: sum,
+    expected: 0.0,
+    misclosure: sum,
+    sigma,
+    standardized: sum / sigma,
+  }
 }
