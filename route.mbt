@@ -33,6 +33,11 @@ pub fn balance_route(
     total += e.sigma * e.sigma
   }
   let error = final_height - initial - rise
+  let suffix = Array::make(legs.length() + 1, 0.0)
+  for index = legs.length() - 1; index >= 0; index = index - 1 {
+    let sigma = legs[index].sigma
+    suffix[index] = suffix[index + 1] + sigma * sigma
+  }
   let mut variance = 0.0
   let mut raw = initial
   let result = [
@@ -53,7 +58,7 @@ pub fn balance_route(
     } else {
       raw + correction
     }
-    let sigma = (variance * (1.0 - fraction)).sqrt()
+    let sigma = (fraction * suffix[i + 1]).sqrt()
     result.push({
       point: e.end,
       variance_fraction: fraction,

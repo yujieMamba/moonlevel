@@ -52,6 +52,11 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
     th += t * h
   }
   guard tt > 1.0e-24 else { raise Numeric("time spread too small") }
+  let reference_time = t0 + center
+  let rounding = (reference_time - t0 - center).abs()
+  guard rounding <= 1.0e-6 * (tt / sum).sqrt() else {
+    raise Numeric("epoch center lost precision; use relative times")
+  }
   let slope = th / tt
   let mut weighted_sum = 0.0
   for e in series {
@@ -60,7 +65,7 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
     weighted_sum += residual * residual
   }
   {
-    reference_time: t0 + center,
+    reference_time,
     reference_height: { value: h0 + mean, sigma: 1.0 / sum.sqrt(), },
     rate: { value: slope, sigma: 1.0 / tt.sqrt(), },
     weighted_sum,

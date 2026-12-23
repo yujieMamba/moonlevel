@@ -45,10 +45,23 @@ pub fn Precision::forecast(
     guard reduction <= base * (1.0 + 1.0e-9) else {
       raise Numeric("inconsistent proposed covariance")
     }
+    let posterior = if base > 0.0 && base - reduction <= 1.0e-7 * base {
+      let weight = (self.covariance(target, b) - self.covariance(target, a)) /
+        innovation
+      let residual = self.solution.contrast([
+        { point: target, coefficient: 1.0, },
+        { point: a, coefficient: weight, },
+        { point: b, coefficient: -weight, },
+      ])
+      let noise = weight * choice.sigma
+      residual.sigma * residual.sigma + noise * noise
+    } else {
+      base - reduction
+    }
     result.push(Forecast::{
       proposal: choice,
       variance_reduction: reduction,
-      target_sigma: (base - reduction).max(0.0).sqrt(),
+      target_sigma: posterior.sqrt(),
       trace_reduction,
     })
   }
