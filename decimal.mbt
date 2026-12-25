@@ -1,0 +1,30 @@
+///|
+// Recover the low part of a fixed-point reading without widening a decision
+// threshold. Within the table grammar (<=15 digits, <=14 decimal places),
+// different decimal values round to distinct Doubles. Both integer operands
+// are exact. Only use a candidate if its division round-trips bit-for-bit;
+// otherwise keep the caller's binary value. The product error is needed
+// even when x * scale rounds to the exact integer.
+fn decimal_tail(x : Double) -> Double {
+  let magnitude = x.abs()
+  let mut scale = 1.0
+  for _ in 0..<15 {
+    let scaled = magnitude * scale
+    if scaled >= 1.0e15 {
+      break
+    }
+    let ticks = (scaled + 0.5).to_int64().to_double()
+    if ticks / scale == magnitude {
+      let tail = (ticks - scaled - product_tail(magnitude, scale)) / scale
+      return if x < 0.0 { -tail } else { tail }
+    }
+    scale *= 10.0
+  }
+  0.0
+}
+
+///|
+fn LevelSum::add_reading(self : LevelSum, reading : Double) -> Unit {
+  self.add(reading)
+  self.add(decimal_tail(reading))
+}

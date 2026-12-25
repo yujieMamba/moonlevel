@@ -23,7 +23,9 @@ pub fn check_pair(
   guard cutoff > 0.0 && cutoff.is_finite() else { raise Invalid("pair cutoff") }
   let v = forward.sigma * forward.sigma
   let w = backward.sigma * backward.sigma
-  let disagreement = forward.rise + backward.rise
+  let (sum, carry) = two_sum(forward.rise, backward.rise)
+  let disagreement = sum +
+    (carry + decimal_tail(forward.rise) + decimal_tail(backward.rise))
   let sigma = (v + w).sqrt()
   let standardized = disagreement / sigma
   let merged : Shot = {

@@ -74,7 +74,7 @@ fn Network::simple_closure(
   let mut variance = 0.0
   for step in steps {
     let e = self.edges[step.index]
-    rises.add(if step.reverse { -e.rise } else { e.rise })
+    rises.add_reading(if step.reverse { -e.rise } else { e.rise })
     variance += e.sigma * e.sigma
   }
   let sum = rises.value()

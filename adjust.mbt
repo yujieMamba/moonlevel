@@ -72,7 +72,12 @@ pub fn Network::adjust(self : Network) -> Solution raise LevelError {
   }
   let system = factor(matrix, ground~)
   let elevations = self.seed()
-  let tails = Array::make(self.count, 0.0)
+  let tails = self.control.map(fn(m) {
+    match m {
+      Some(h) => decimal_tail(h)
+      None => 0.0
+    }
+  })
   let fit : Solution = { network: self, elevations, tails, free, system, }
   // Iterative refinement in observation space. Keep corrections smaller
   // than one ulp of the absolute benchmark for subsequent diagnostics.
@@ -135,8 +140,9 @@ fn LevelSum::new(initial~ : Double = 0.0) -> LevelSum {
 ///|
 fn LevelSum::add(self : LevelSum, term : Double) -> Unit {
   let (high, error) = two_sum(self.high, term)
-  self.high = high
-  self.low += error
+  let (sum, carry) = two_sum(high, self.low + error)
+  self.high = sum
+  self.low = carry
 }
 
 ///|
@@ -161,7 +167,14 @@ fn accumulate(
 ///|
 fn Solution::residual(self : Solution, e : Shot) -> Double {
   let (rise, err) = two_sum(self.elevations[e.end], -self.elevations[e.start])
-  rise - e.rise + (err + (self.tails[e.end] - self.tails[e.start]))
+  let (gap, loss) = two_sum(rise, -e.rise)
+  gap +
+  (
+    loss +
+    err +
+    (self.tails[e.end] - self.tails[e.start]) -
+    decimal_tail(e.rise)
+  )
 }
 
 ///|

@@ -49,7 +49,10 @@ pub fn Network::closure(
     (0.0, 0.0)
   } else {
     match (self.control[start], self.control[last]) {
-      (Some(a), Some(b)) => two_sum(b, -a)
+      (Some(a), Some(b)) => {
+        let (v, err) = two_sum(b, -a)
+        two_sum(v, err + decimal_tail(b) - decimal_tail(a))
+      }
       _ => raise Invalid("open walk needs two benchmarks")
     }
   }
@@ -61,7 +64,9 @@ pub fn Network::closure(
       continue
     }
     sum.add(k.to_double() * e.rise)
-    sum.add(product_tail(k.to_double(), e.rise))
+    sum.add(
+      product_tail(k.to_double(), e.rise) + k.to_double() * decimal_tail(e.rise),
+    )
     let error = k.to_double() * e.sigma
     variance += error * error
   }
