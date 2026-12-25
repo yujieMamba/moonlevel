@@ -22,10 +22,10 @@ pub(all) struct Shot {
 }
 
 ///|
-pub struct Network {
-  priv count : Int32
-  priv control : Array[Double?]
-  priv edges : Array[Shot]
+struct Network {
+  count : Int32
+  control : Array[Double?]
+  edges : Array[Shot]
 }
 
 ///|

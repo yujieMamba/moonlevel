@@ -12,7 +12,10 @@ fn square(n : Int32) -> Array[Array[Double]] {
 }
 
 ///|
-fn factor(matrix : Array[Array[Double]]) -> Factor raise LevelError {
+fn factor(
+  matrix : Array[Array[Double]],
+  ground? : Array[Double],
+) -> Factor raise LevelError {
   let n = matrix.length()
   let scale = Array::make(n, 0.0)
   for i in 0..<n {
@@ -20,20 +23,36 @@ fn factor(matrix : Array[Array[Double]]) -> Factor raise LevelError {
     guard d.is_finite() && d > 0.0 else { raise Numeric("missing weight") }
     scale[i] = 1.0 / d.sqrt()
   }
+  // Row sums of a grounded Laplacian are the weights to exact controls.
+  // Propagate them separately through the Schur complement. Reconstructing
+  // a pivot from positive weights avoids subtracting two huge diagonals.
+  let anchors = match ground {
+    Some(g) => g
+    None => Array::makei(n, i => matrix[i].fold(init=0.0, (a, b) => a + b))
+  }
   for i in 0..<n {
-    for j in 0..<(i + 1) {
-      let mut x = matrix[i][j] * scale[i] * scale[j]
-      for k in 0..<j {
-        x -= matrix[i][k] * matrix[j][k]
+    let mut pivot = anchors[i]
+    for j in (i + 1)..<n {
+      pivot -= matrix[j][i]
+    }
+    guard pivot * scale[i] * scale[i] > 1.0e-12 && pivot.is_finite() else {
+      raise Numeric("ill-conditioned datum")
+    }
+    let root = pivot.sqrt()
+    matrix[i][i] = root * scale[i]
+    // Keep column i unscaled until all trailing entries have been updated.
+    for j in (i + 1)..<n {
+      if matrix[j][i] == 0.0 {
+        continue
       }
-      if i == j {
-        guard x > 1.0e-12 && x.is_finite() else {
-          raise Numeric("ill-conditioned datum")
-        }
-        matrix[i][j] = x.sqrt()
-      } else {
-        matrix[i][j] = x / matrix[j][j]
+      let ratio = matrix[j][i] / pivot
+      anchors[j] -= ratio * anchors[i]
+      for k in (i + 1)..<j {
+        matrix[j][k] -= ratio * matrix[k][i]
       }
+    }
+    for j in (i + 1)..<n {
+      matrix[j][i] = matrix[j][i] / root * scale[j]
     }
   }
   { lower: matrix, scale, }

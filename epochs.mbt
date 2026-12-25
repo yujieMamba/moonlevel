@@ -29,12 +29,12 @@ pub fn Precision::changes(
     }
     let a = self.elevation(p)
     let b = later.elevation(p)
-    let value = b.value - a.value
+    let value = self.solution.shift_to(later.solution, p)
     let sigma = (a.sigma * a.sigma + b.sigma * b.sigma).sqrt()
     let standardized = if sigma > 0.0 { Some(value / sigma) } else { None }
     let flagged = match standardized {
       None => false
-      Some(z) => z.abs() >= cutoff
+      Some(z) => meets_cutoff(z.abs(), cutoff)
     }
     result.push(Movement::{
       point: p,
@@ -44,4 +44,31 @@ pub fn Precision::changes(
     })
   }
   result
+}
+
+///|
+/// Match named stations across independently ordered tables. Results use
+/// the first survey's indices. A matching name must denote the same marker.
+pub fn Survey::changes(
+  self : Survey,
+  later : Survey,
+  cutoff : Double,
+) -> Array[Movement] raise LevelError {
+  guard self.net.count == later.net.count else {
+    raise Invalid("different station counts")
+  }
+  let remap = []
+  let control = Array::make(self.net.count, None)
+  for i, name in later.names {
+    let p = self.station(name)
+    remap.push(p)
+    control[p] = later.net.control[i]
+  }
+  let edges = later.net.edges.map(e => Shot::{
+    ..e,
+    start: remap[e.start],
+    end: remap[e.end],
+  })
+  let aligned : Network = { count: self.net.count, control, edges, }
+  self.net.adjust().precision().changes(aligned.adjust().precision(), cutoff)
 }

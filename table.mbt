@@ -1,8 +1,8 @@
 ///|
 /// A compact interchange table with stable point names, in order of first use.
-pub struct Survey {
-  priv names : Array[String]
-  priv net : Network
+struct Survey {
+  names : Array[String]
+  net : Network
 }
 
 ///|

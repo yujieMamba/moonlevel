@@ -17,8 +17,7 @@ pub fn Precision::budget(
   let rows = []
   let mut allocated = 0.0
   for i, e in self.solution.network.edges {
-    let coupling = self.covariance(target, e.end) -
-      self.covariance(target, e.start)
+    let coupling = self.coupling(target, e.start, e.end)
     let height_per_metre = coupling / (e.sigma * e.sigma)
     let error = height_per_metre * e.sigma
     let variance = error * error

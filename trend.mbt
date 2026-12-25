@@ -20,8 +20,16 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
   guard series.length() >= 2 && series.length() <= 4096 else {
     raise Invalid("trend requires 2..4096 epochs")
   }
-  let t0 = series[0].time
-  let h0 = series[0].height.value
+  // Subtract the most precise epoch before accumulating weighted offsets.
+  // Its large weight then multiplies exact zeros, even if it is last.
+  let mut origin = series[0]
+  for e in series {
+    if e.height.sigma < origin.height.sigma {
+      origin = e
+    }
+  }
+  let t0 = origin.time
+  let h0 = origin.height.value
   let mut sum = 0.0
   let mut sum_t = 0.0
   let mut sum_h = 0.0

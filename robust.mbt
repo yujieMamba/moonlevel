@@ -12,8 +12,7 @@ pub(all) struct RobustFit {
 fn huber_cost(net : Network, fit : Solution, k : Double) -> Double {
   let mut cost = 0.0
   for e in net.edges {
-    let z = (fit.elevations[e.end] - fit.elevations[e.start] - e.rise).abs() /
-      e.sigma
+    let z = fit.residual(e).abs() / e.sigma
     if z <= k {
       cost += 0.5 * z * z
     } else {
@@ -47,8 +46,7 @@ pub fn Network::robust(
   while iterations < max_iterations {
     let shots = []
     for i, e in self.edges {
-      let fitted = current.elevations[e.end] - current.elevations[e.start]
-      let z = (fitted - e.rise).abs() / e.sigma
+      let z = current.residual(e).abs() / e.sigma
       let weight = if z <= k { 1.0 } else { k / z }
       let floor = e.sigma / 100.0
       let effective = weight.max(floor * floor)
@@ -58,8 +56,8 @@ pub fn Network::robust(
     }
     let next = Network::{ ..self, edges: shots, }.adjust()
     max_change = 0.0
-    for i, h in next.elevations {
-      max_change = max_change.max((h - current.elevations[i]).abs())
+    for i in 0..<self.count {
+      max_change = max_change.max(current.shift_to(next, i).abs())
     }
     iterations += 1
     current = next

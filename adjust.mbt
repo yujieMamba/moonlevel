@@ -1,9 +1,10 @@
 ///|
-pub struct Solution {
-  priv network : Network
-  priv elevations : Array[Double]
-  priv free : Array[Int32]
-  priv system : Factor
+struct Solution {
+  network : Network
+  elevations : Array[Double]
+  tails : Array[Double]
+  free : Array[Int32]
+  system : Factor
 }
 
 ///|
@@ -49,34 +50,98 @@ pub fn Network::adjust(self : Network) -> Solution raise LevelError {
     }
   }
   let matrix = square(n)
-  let rhs = Array::make(n, 0.0)
-  let elevations = self.seed()
+  let ground = Array::make(n, 0.0)
   for e in self.edges {
     let a = free[e.start]
     let b = free[e.end]
     let w = 1.0 / (e.sigma * e.sigma)
-    let delta = e.rise - (elevations[e.end] - elevations[e.start])
     if a >= 0 {
       matrix[a][a] += w
-      rhs[a] -= w * delta
     }
     if b >= 0 {
       matrix[b][b] += w
-      rhs[b] += w * delta
     }
     if a >= 0 && b >= 0 {
       matrix[a][b] -= w
       matrix[b][a] -= w
+    } else if a >= 0 {
+      ground[a] += w
+    } else if b >= 0 {
+      ground[b] += w
     }
   }
-  let system = factor(matrix)
-  let corrections = system.solve(rhs)
-  for p, i in free {
-    if i >= 0 {
-      elevations[p] += corrections[i]
+  let system = factor(matrix, ground~)
+  let elevations = self.seed()
+  let tails = Array::make(self.count, 0.0)
+  let fit : Solution = { network: self, elevations, tails, free, system, }
+  // Iterative refinement in observation space. Keep corrections smaller
+  // than one ulp of the absolute benchmark for subsequent diagnostics.
+  for _ in 0..<4 {
+    let rhs = Array::make(n, 0.0)
+    let roundoff = Array::make(n, 0.0)
+    for e in self.edges {
+      let a = free[e.start]
+      let b = free[e.end]
+      let imbalance = fit.residual(e) / (e.sigma * e.sigma)
+      if a >= 0 {
+        accumulate(rhs, roundoff, a, imbalance)
+      }
+      if b >= 0 {
+        accumulate(rhs, roundoff, b, -imbalance)
+      }
+    }
+    for i in 0..<n {
+      rhs[i] += roundoff[i]
+    }
+    let corrections = system.solve(rhs)
+    let mut unchanged = true
+    for p, i in free {
+      if i >= 0 {
+        let (hi, lo) = two_sum(elevations[p], corrections[i] + tails[p])
+        if hi != elevations[p] || lo != tails[p] {
+          unchanged = false
+        }
+        elevations[p] = hi
+        tails[p] = lo
+      }
+    }
+    if unchanged {
+      break
     }
   }
-  { network: self, elevations, free, system, }
+  fit
+}
+
+///|
+// Error-free transform for finite bounded inputs, no magnitude ordering.
+fn two_sum(a : Double, b : Double) -> (Double, Double) {
+  let s = a + b
+  let z = s - a
+  (s, a - (s - z) + (b - z))
+}
+
+///|
+// Preserve a weak constraint between two opposite, much larger weights.
+fn accumulate(
+  high : Array[Double],
+  low : Array[Double],
+  i : Int32,
+  x : Double,
+) -> Unit {
+  let (s, e) = two_sum(high[i], x)
+  high[i] = s
+  low[i] += e
+}
+
+///|
+fn Solution::residual(self : Solution, e : Shot) -> Double {
+  let (rise, err) = two_sum(self.elevations[e.end], -self.elevations[e.start])
+  rise - e.rise + (err + (self.tails[e.end] - self.tails[e.start]))
+}
+
+///|
+fn Solution::shift_to(self : Solution, other : Solution, p : Int32) -> Double {
+  other.elevations[p] - self.elevations[p] + (other.tails[p] - self.tails[p])
 }
 
 ///|

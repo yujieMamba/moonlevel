@@ -21,20 +21,40 @@ pub fn Precision::diagnose(self : Precision) -> Diagnostics raise LevelError {
   let mut weighted_sum = 0.0
   let mut trace = 0.0
   for i, e in self.solution.network.edges {
+    if self.critical[i] {
+      rows.push({
+        index: i,
+        fitted: e.rise,
+        correction: 0.0,
+        redundancy: 0.0,
+        standardized: None,
+      })
+      continue
+    }
     let pair = self.difference(e.start, e.end)
-    let correction = pair.value - e.rise
     let leverage = pair.sigma / e.sigma
     let raw = 1.0 - leverage * leverage
-    guard raw >= -1.0e-7 else { raise Numeric("leverage exceeds one") }
-    let redundancy = raw.max(0.0)
+    let (redundancy, correction, z) = if raw < 1.0e-4 {
+      // The independent deleted fit does not subtract nearly equal variances.
+      // With innovation variance S, redundancy = observation variance / S.
+      let other = self.refit_without(i)
+      let prior = other.contrast([
+        { point: e.end, coefficient: 1.0, },
+        { point: e.start, coefficient: -1.0, },
+      ])
+      let v = e.sigma * e.sigma
+      let innovation = v + prior.sigma * prior.sigma
+      let r = v / innovation
+      let gap = other.residual(e)
+      (r, r * gap, gap / innovation.sqrt())
+    } else {
+      let residual = self.solution.residual(e)
+      (raw, residual, residual / (e.sigma * raw.sqrt()))
+    }
     trace += redundancy
     let scaled = correction / e.sigma
     weighted_sum += scaled * scaled
-    let standardized = if redundancy <= 1.0e-9 {
-      None
-    } else {
-      Some(scaled / redundancy.sqrt())
-    }
+    let standardized = Some(z)
     rows.push(Residual::{
       index: i,
       fitted: pair.value,
@@ -65,7 +85,7 @@ pub fn Diagnostics::flagged(
   }
   let result = []
   for r in self.rows {
-    if r.standardized is Some(z) && z.abs() >= cutoff {
+    if r.standardized is Some(z) && meets_cutoff(z.abs(), cutoff) {
       result.push(r.index)
     }
   }

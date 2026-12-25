@@ -29,15 +29,36 @@ pub fn check_pair(
   let merged : Shot = {
     start: forward.start,
     end: forward.end,
-    rise: (forward.rise * w - backward.rise * v) / (v + w),
+    rise: if v <= w {
+      forward.rise - disagreement * (v / (v + w))
+    } else {
+      -backward.rise + disagreement * (w / (v + w))
+    },
     sigma: (v * w / (v + w)).sqrt(),
   }
-  check_shot(merged, 256)
+  // The combined estimate can be more precise than any admissible raw shot.
   {
     merged,
     disagreement,
     sigma,
     standardized,
-    accepted: standardized.abs() <= cutoff,
+    accepted: meets_cutoff(cutoff, standardized.abs()),
   }
+}
+
+///|
+/// Whether the merged estimate is a valid raw shot (check actual network size separately).
+/// Check accepted separately: a rejected pair is still available for review.
+pub fn PairCheck::can_insert(self : PairCheck) -> Bool {
+  check_shot(self.merged, 256) catch {
+    _ => return false
+  }
+  true
+}
+
+///|
+// Inclusive comparison in either direction. Only allow roundoff relative
+// to the operands; there is no absolute dead zone near zero.
+fn meets_cutoff(value : Double, minimum : Double) -> Bool {
+  value >= minimum || minimum - value <= 128.0 * 2.220446049250313e-16 * minimum
 }

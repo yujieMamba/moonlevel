@@ -35,7 +35,7 @@ pub fn Precision::forecast(
     let mut trace_reduction = 0.0
     let mut reduction = 0.0
     for p in 0..<n {
-      let coupling = self.covariance(p, b) - self.covariance(p, a)
+      let coupling = self.coupling(p, a, b)
       let gain = coupling * coupling / innovation
       trace_reduction += gain
       if p == target {
@@ -46,8 +46,7 @@ pub fn Precision::forecast(
       raise Numeric("inconsistent proposed covariance")
     }
     let posterior = if base > 0.0 && base - reduction <= 1.0e-7 * base {
-      let weight = (self.covariance(target, b) - self.covariance(target, a)) /
-        innovation
+      let weight = self.coupling(target, a, b) / innovation
       let residual = self.solution.contrast([
         { point: target, coefficient: 1.0, },
         { point: a, coefficient: weight, },

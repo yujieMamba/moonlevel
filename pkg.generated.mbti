@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "yujieMamba/moonlevel"
 
 import {
@@ -106,9 +106,7 @@ pub(all) struct Movement {
   flagged : Bool
 }
 
-pub struct Network {
-  // private fields
-}
+type Network
 pub fn Network::adjust(Self) -> Solution raise LevelError
 pub fn Network::benchmark(Self, Int32) -> Double? raise LevelError
 pub fn Network::check_benchmark(Self, Int32) -> BenchmarkCheck raise LevelError
@@ -130,10 +128,9 @@ pub(all) struct PairCheck {
   standardized : Double
   accepted : Bool
 }
+pub fn PairCheck::can_insert(Self) -> Bool
 
-pub struct Precision {
-  // private fields
-}
+type Precision
 pub fn Precision::bias_shift(Self, Int32, Array[Double]) -> Double raise LevelError
 pub fn Precision::budget(Self, Int32) -> Array[Sensitivity] raise LevelError
 pub fn Precision::changes(Self, Self, Double) -> Array[Movement] raise LevelError
@@ -208,9 +205,7 @@ pub(all) struct Shot {
   sigma : Double
 }
 
-pub struct Solution {
-  // private fields
-}
+type Solution
 pub fn Solution::contrast(Self, Array[Term]) -> Estimate raise LevelError
 pub fn Solution::degrees(Self) -> Int32
 pub fn Solution::height(Self, Int32) -> Double raise LevelError
@@ -222,9 +217,8 @@ pub(all) struct Step {
   reverse : Bool
 }
 
-pub struct Survey {
-  // private fields
-}
+type Survey
+pub fn Survey::changes(Self, Self, Double) -> Array[Movement] raise LevelError
 pub fn Survey::network(Self) -> Network
 pub fn Survey::report(Self, Double) -> Tables raise LevelError
 pub fn Survey::station(Self, String) -> Int32 raise LevelError
