@@ -123,9 +123,9 @@ pub fn Precision::difference(
   a : Int32,
   b : Int32,
 ) -> Estimate raise LevelError {
-  let value = self.solution.height(b) -
-    self.solution.height(a) +
-    (self.solution.tails[b] - self.solution.tails[a])
+  check_point(a, self.solution.network.count)
+  check_point(b, self.solution.network.count)
+  let value = self.solution.gap(a, b).value()
   if a == b {
     return { value, sigma: 0.0, }
   }

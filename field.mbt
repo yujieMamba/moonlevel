@@ -102,6 +102,7 @@ fn calibrated_rise(
   let tail = product_tail(d, scale) +
     d * (remainder / 1000.0) +
     imbalance.value(offset=-d) * scale
-  let (hi, lo) = two_sum(rises.high, -correction)
-  hi + (lo + rises.low - tail)
+  let residual = rises.copy()
+  residual.add(-correction)
+  residual.value(offset=-tail)
 }

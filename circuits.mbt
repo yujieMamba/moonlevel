@@ -71,14 +71,14 @@ fn Network::simple_closure(
   start : Int32,
 ) -> Closure {
   let rises = LevelSum::new()
-  let mut variance = 0.0
+  let variance = LevelSum::new()
   for step in steps {
     let e = self.edges[step.index]
     rises.add_reading(if step.reverse { -e.rise } else { e.rise })
-    variance += e.sigma * e.sigma
+    variance.add(e.sigma * e.sigma)
   }
   let sum = rises.value()
-  let sigma = variance.sqrt()
+  let sigma = variance.value().sqrt()
   {
     start,
     end: start,

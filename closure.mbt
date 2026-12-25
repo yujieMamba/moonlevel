@@ -57,7 +57,7 @@ pub fn Network::closure(
     }
   }
   let sum = LevelSum::new()
-  let mut variance = 0.0
+  let variance = LevelSum::new()
   for i, k in coeff {
     let e = self.edges[i]
     if k == 0 {
@@ -68,10 +68,10 @@ pub fn Network::closure(
       product_tail(k.to_double(), e.rise) + k.to_double() * decimal_tail(e.rise),
     )
     let error = k.to_double() * e.sigma
-    variance += error * error
+    variance.add(error * error)
   }
-  guard variance > 0.0 else { raise Invalid("walk cancels itself") }
-  let sigma = variance.sqrt()
+  guard variance.value() > 0.0 else { raise Invalid("walk cancels itself") }
+  let sigma = variance.value().sqrt()
   let observed = sum.value()
   sum.add(-tail)
   let misclosure = sum.value(offset=-expected)

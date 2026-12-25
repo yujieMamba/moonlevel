@@ -26,9 +26,9 @@ pub fn Network::check_benchmark(
   guard predicted.sigma > 0.0 else {
     raise Numeric("benchmark prediction variance")
   }
-  let discrepancy = fit.elevations[point] -
-    published_height +
-    (fit.tails[point] - decimal_tail(published_height))
+  let gap = fit.levels[point].copy()
+  gap.add_reading(-published_height)
+  let discrepancy = gap.value()
   {
     point,
     published_height,

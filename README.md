@@ -9,7 +9,7 @@
 ```sh
 moon new demo --user test --name demo
 cd demo
-moon add yujieMamba/moonlevel@0.1.4
+moon add yujieMamba/moonlevel@0.1.5
 ```
 
 把 `cmd/main/moon.pkg` 替换为以下内容。

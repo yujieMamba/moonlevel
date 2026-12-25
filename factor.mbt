@@ -12,6 +12,20 @@ fn square(n : Int32) -> Array[Array[Double]] {
 }
 
 ///|
+// Only the lower triangle is needed by Cholesky. Use the entry opposite
+// each off-diagonal to carry roundoff from parallel shots and elimination.
+fn add_lower(
+  matrix : Array[Array[Double]],
+  row : Int32,
+  col : Int32,
+  term : Double,
+) -> Unit {
+  let (hi, lo) = two_sum(matrix[row][col], term)
+  matrix[row][col] = hi
+  matrix[col][row] += lo
+}
+
+///|
 fn factor(
   matrix : Array[Array[Double]],
   ground? : Array[Double],
@@ -28,13 +42,25 @@ fn factor(
   // a pivot from positive weights avoids subtracting two huge diagonals.
   let anchors = match ground {
     Some(g) => g
-    None => Array::makei(n, i => matrix[i].fold(init=0.0, (a, b) => a + b))
-  }
-  for i in 0..<n {
-    let mut pivot = anchors[i]
-    for j in (i + 1)..<n {
-      pivot -= matrix[j][i]
+    None => {
+      let sums = Array::makei(n, i => matrix[i].fold(init=0.0, (a, b) => a + b))
+      for i in 0..<n {
+        for j in (i + 1)..<n {
+          matrix[i][j] = 0.0
+        }
+      }
+      sums
     }
+  }
+  let lost = Array::make(n, 0.0)
+  for i in 0..<n {
+    anchors[i] += lost[i]
+    let total = LevelSum::new(initial=anchors[i])
+    for j in (i + 1)..<n {
+      matrix[j][i] += matrix[i][j]
+      total.add(-matrix[j][i])
+    }
+    let pivot = total.value()
     guard pivot * scale[i] * scale[i] > 1.0e-12 && pivot.is_finite() else {
       raise Numeric("ill-conditioned datum")
     }
@@ -46,9 +72,9 @@ fn factor(
         continue
       }
       let ratio = matrix[j][i] / pivot
-      anchors[j] -= ratio * anchors[i]
+      accumulate(anchors, lost, j, -ratio * anchors[i])
       for k in (i + 1)..<j {
-        matrix[j][k] -= ratio * matrix[k][i]
+        add_lower(matrix, j, k, -ratio * matrix[k][i])
       }
     }
     for j in (i + 1)..<n {

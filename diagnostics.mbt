@@ -18,7 +18,7 @@ pub(all) struct Diagnostics {
 ///|
 pub fn Precision::diagnose(self : Precision) -> Diagnostics raise LevelError {
   let rows = []
-  let mut weighted_sum = 0.0
+  let squares = LevelSum::new()
   let mut trace = 0.0
   for i, e in self.solution.network.edges {
     if self.critical[i] {
@@ -55,7 +55,7 @@ pub fn Precision::diagnose(self : Precision) -> Diagnostics raise LevelError {
     }
     trace += redundancy
     let scaled = correction / e.sigma
-    weighted_sum += scaled * scaled
+    squares.add(scaled * scaled)
     let standardized = Some(z)
     rows.push(Residual::{
       index: i,
@@ -65,6 +65,7 @@ pub fn Precision::diagnose(self : Precision) -> Diagnostics raise LevelError {
       standardized,
     })
   }
+  let weighted_sum = squares.value()
   let degrees = self.solution.degrees()
   guard (trace - degrees.to_double()).abs() <= 1.0e-5 else {
     raise Numeric("redundancy trace inconsistent with datum rank")

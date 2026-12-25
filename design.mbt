@@ -32,12 +32,12 @@ pub fn Precision::forecast(
     check_shot({ start: a, end: b, rise: 0.0, sigma: choice.sigma, }, n)
     let prior = self.difference(a, b).sigma
     let innovation = prior * prior + choice.sigma * choice.sigma
-    let mut trace_reduction = 0.0
+    let trace = LevelSum::new()
     let mut reduction = 0.0
     for p in 0..<n {
       let coupling = self.coupling(p, a, b)
       let gain = coupling * coupling / innovation
-      trace_reduction += gain
+      trace.add(gain)
       if p == target {
         reduction = gain
       }
@@ -61,7 +61,7 @@ pub fn Precision::forecast(
       proposal: choice,
       variance_reduction: reduction,
       target_sigma: posterior.sqrt(),
-      trace_reduction,
+      trace_reduction: trace.value(),
     })
   }
   result

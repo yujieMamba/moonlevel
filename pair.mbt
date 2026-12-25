@@ -28,14 +28,23 @@ pub fn check_pair(
     (carry + decimal_tail(forward.rise) + decimal_tail(backward.rise))
   let sigma = (v + w).sqrt()
   let standardized = disagreement / sigma
+  // Form the signed numerator before dividing. Subtracting half a
+  // rounded disagreement can destroy the entire near-zero mean.
+  let left = LevelSum::new()
+  left.add_reading(forward.rise)
+  let right = LevelSum::new()
+  right.add_reading(-backward.rise)
+  let numerator = LevelSum::new()
+  let scale = 1099511627776.0 // 2^40 keeps scaled variances above one.
+  numerator.add_scaled(left, w * scale)
+  numerator.add_scaled(right, v * scale)
+  let mean = numerator.value() / ((v + w) * scale)
   let merged : Shot = {
     start: forward.start,
     end: forward.end,
-    rise: if v <= w {
-      forward.rise - disagreement * (v / (v + w))
-    } else {
-      -backward.rise + disagreement * (w / (v + w))
-    },
+    rise: mean
+    .max(forward.rise.min(-backward.rise))
+    .min(forward.rise.max(-backward.rise)),
     sigma: (v * w / (v + w)).sqrt(),
   }
   // The combined estimate can be more precise than any admissible raw shot.

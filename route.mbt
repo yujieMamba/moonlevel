@@ -19,7 +19,7 @@ pub fn balance_route(
   guard !legs.is_empty() && legs.length() < 256 else {
     raise Invalid("route length")
   }
-  let mut total = 0.0
+  let total = LevelSum::new()
   let rise = LevelSum::new(initial~)
   rise.add(decimal_tail(initial))
   let seen = Array::make(256, false)
@@ -31,16 +31,18 @@ pub fn balance_route(
     guard !seen[e.end] else { raise Invalid("route revisits point") }
     last = e.end
     rise.add_reading(e.rise)
-    total += e.sigma * e.sigma
+    total.add(e.sigma * e.sigma)
   }
-  rise.add(-decimal_tail(final_height))
-  let error = -rise.value(offset=-final_height)
+  rise.add_reading(-final_height)
+  let error = -rise.value()
   let suffix = Array::make(legs.length() + 1, 0.0)
+  let remaining = LevelSum::new()
   for index = legs.length() - 1; index >= 0; index = index - 1 {
     let sigma = legs[index].sigma
-    suffix[index] = suffix[index + 1] + sigma * sigma
+    remaining.add(sigma * sigma)
+    suffix[index] = remaining.value()
   }
-  let mut variance = 0.0
+  let variance = LevelSum::new()
   let raw = LevelSum::new(initial~)
   raw.add(decimal_tail(initial))
   let result = [
@@ -53,13 +55,25 @@ pub fn balance_route(
   ]
   for i, e in legs {
     raw.add_reading(e.rise)
-    variance += e.sigma * e.sigma
-    let fraction = variance / total
+    variance.add(e.sigma * e.sigma)
+    let fraction = variance.value() / total.value()
     let correction = error * fraction
     let value = if i == legs.length() - 1 {
       final_height
     } else {
-      raw.value(offset=correction)
+      // Evaluate (raw * total - misclosure * prefix) / total without
+      // first rounding the correction to an absolute height increment.
+      let numerator = LevelSum::new()
+      let scale = 1099511627776.0
+      numerator.add_scaled(raw, total.high * scale)
+      for part in total.parts {
+        numerator.add_scaled(raw, part * scale)
+      }
+      numerator.add_scaled(rise, -variance.high * scale)
+      for part in variance.parts {
+        numerator.add_scaled(rise, -part * scale)
+      }
+      numerator.value() / (total.value() * scale)
     }
     let sigma = (fraction * suffix[i + 1]).sqrt()
     result.push({

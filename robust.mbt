@@ -10,16 +10,16 @@ pub(all) struct RobustFit {
 
 ///|
 fn huber_cost(net : Network, fit : Solution, k : Double) -> Double {
-  let mut cost = 0.0
+  let cost = LevelSum::new()
   for e in net.edges {
     let z = fit.residual(e).abs() / e.sigma
     if z <= k {
-      cost += 0.5 * z * z
+      cost.add(0.5 * z * z)
     } else {
-      cost += k * (z - 0.5 * k)
+      cost.add(k * (z - 0.5 * k))
     }
   }
-  cost
+  cost.value()
 }
 
 ///|

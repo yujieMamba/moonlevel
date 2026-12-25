@@ -40,7 +40,17 @@ pub fn Precision::omit(
   let fit = self.difference(shot.start, shot.end)
   let v = shot.sigma * shot.sigma
   let remaining = v - fit.sigma * fit.sigma
-  if remaining <= v * 1.0e-4 {
+  // The downdate can also lose the predicted rise by subtracting a large
+  // innovation from a nearly equal observation, even at high redundancy.
+  let scale = if remaining > 0.0 {
+    self.solution.residual(shot) / remaining
+  } else {
+    0.0
+  }
+  let innovation = -scale * v
+  let predicted_rise = shot.rise - innovation
+  if remaining <= v * 1.0e-4 ||
+    (innovation != 0.0 && predicted_rise.abs() <= 1.0e-6 * innovation.abs()) {
     let other = self.refit_without(index) catch {
       Numeric(_) => return None
       e => raise e
@@ -55,9 +65,7 @@ pub fn Precision::omit(
       }
     }
     let innovation = -other.residual(shot)
-    let predicted_rise = other.elevations[shot.end] -
-      other.elevations[shot.start] +
-      (other.tails[shot.end] - other.tails[shot.start])
+    let predicted_rise = other.gap(shot.start, shot.end).value()
     return Some({
       index,
       predicted_rise,
@@ -66,8 +74,6 @@ pub fn Precision::omit(
       most_affected,
     })
   }
-  let scale = self.solution.residual(shot) / remaining
-  let innovation = -scale * v
   let mut largest_shift = 0.0
   let mut most_affected = None
   for p in 0..<net.count {
@@ -78,11 +84,5 @@ pub fn Precision::omit(
       most_affected = Some(p)
     }
   }
-  Some({
-    index,
-    predicted_rise: shot.rise - innovation,
-    innovation,
-    largest_shift,
-    most_affected,
-  })
+  Some({ index, predicted_rise, innovation, largest_shift, most_affected, })
 }

@@ -30,9 +30,9 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
   }
   let t0 = origin.time
   let h0 = origin.height.value
-  let mut sum = 0.0
-  let mut sum_t = 0.0
-  let mut sum_h = 0.0
+  let weight = LevelSum::new()
+  let sum_t = LevelSum::new()
+  let sum_h = LevelSum::new()
   for i, e in series {
     guard e.time.is_finite() && e.time.abs() <= 1.0e12 else {
       raise Invalid("epoch time")
@@ -45,20 +45,22 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
       raise Invalid("epoch height or sigma")
     }
     let w = 1.0 / (sigma * sigma)
-    sum += w
-    sum_t += w * (e.time - t0)
-    sum_h += w * (e.height.value - h0)
+    weight.add(w)
+    sum_t.add(w * (e.time - t0))
+    sum_h.add(w * (e.height.value - h0))
   }
-  let center = sum_t / sum
-  let mean = sum_h / sum
-  let mut tt = 0.0
-  let mut th = 0.0
+  let sum = weight.value()
+  let center = sum_t.value() / sum
+  let mean = sum_h.value() / sum
+  let time_power = LevelSum::new()
+  let th = LevelSum::new()
   for e in series {
     let t = (e.time - t0 - center) / e.height.sigma
     let h = (e.height.value - h0 - mean) / e.height.sigma
-    tt += t * t
-    th += t * h
+    time_power.add(t * t)
+    th.add(t * h)
   }
+  let tt = time_power.value()
   guard tt > 1.0e-24 else { raise Numeric("time spread too small") }
   let (reference_time, time_tail) = two_sum(t0, center)
   guard time_tail.abs() <= 1.0e-6 * (tt / sum).sqrt() else {
@@ -66,7 +68,7 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
   }
   // Fit the residuals of a provisional line. Recover the product and
   // subtraction tails *before* scaling by a potentially tiny epoch sigma.
-  let initial_rate = th / tt
+  let initial_rate = th.value() / tt
   let offsets = []
   let level = LevelSum::new()
   let drift = LevelSum::new()
