@@ -13,3 +13,16 @@ test "reverse sight contributes negative sensitivity and positive variance" {
   near(q.bias_shift(2, [0.1, 0.3]), -0.2)
   near(q.budget(0)[1].variance, 0.0)
 }
+
+///|
+test "bias projection preserves a small uncompensated term on a chain" {
+  let tiny = 1.0 / 34359738368.0
+  let q = Network::new(4, [mark(0, 0.0)], [
+      leg(0, 1, 0.0),
+      leg(1, 2, 0.0),
+      leg(2, 3, 0.0),
+    ])
+    .adjust()
+    .precision()
+  assert_eq(q.bias_shift(3, [900000.0, tiny, -900000.0]), tiny)
+}

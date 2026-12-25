@@ -39,7 +39,7 @@ pub fn reduce_run(
   let mut distance_m = 0.0
   let mut imbalance_m = 0.0
   let mut max_imbalance_m = 0.0
-  let mut rise = 0.0
+  let rises = LevelSum::new()
   let turns = []
   for row in book {
     check_value(row.back)
@@ -54,12 +54,14 @@ pub fn reduce_run(
     distance_m += row.back_m + row.fore_m
     imbalance_m += offset
     max_imbalance_m = max_imbalance_m.max(offset.abs())
-    rise += row.back - row.fore - offset * collimation / 1000.0
-    check_value(rise)
-    turns.push(rise)
+    rises.add(row.back)
+    rises.add(-row.fore)
+    rises.add(-offset * collimation / 1000.0)
+    check_value(rises.value())
+    turns.push(rises.value())
   }
   let sigma = mm_per_sqrt_km * (distance_m / 1000.0).sqrt() / 1000.0
-  let shot : Shot = { start, end, rise, sigma, }
+  let shot : Shot = { start, end, rise: rises.value(), sigma, }
   check_shot(shot, 256)
   { shot, distance_m, imbalance_m, max_imbalance_m, turns, }
 }

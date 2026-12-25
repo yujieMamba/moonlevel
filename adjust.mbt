@@ -121,6 +121,31 @@ fn two_sum(a : Double, b : Double) -> (Double, Double) {
 }
 
 ///|
+// Keep sub-ulp rises when a traverse climbs and then descends again.
+priv struct LevelSum {
+  mut high : Double
+  mut low : Double
+}
+
+///|
+fn LevelSum::new(initial~ : Double = 0.0) -> LevelSum {
+  { high: initial, low: 0.0, }
+}
+
+///|
+fn LevelSum::add(self : LevelSum, term : Double) -> Unit {
+  let (high, error) = two_sum(self.high, term)
+  self.high = high
+  self.low += error
+}
+
+///|
+fn LevelSum::value(self : LevelSum, offset~ : Double = 0.0) -> Double {
+  let (high, error) = two_sum(self.high, offset)
+  high + (self.low + error)
+}
+
+///|
 // Preserve a weak constraint between two opposite, much larger weights.
 fn accumulate(
   high : Array[Double],

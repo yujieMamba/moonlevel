@@ -34,7 +34,9 @@ pub fn Precision::diagnose(self : Precision) -> Diagnostics raise LevelError {
     let pair = self.difference(e.start, e.end)
     let leverage = pair.sigma / e.sigma
     let raw = 1.0 - leverage * leverage
-    let (redundancy, correction, z) = if raw < 1.0e-4 {
+    // Limit the amplification of leverage roundoff to 16x. Otherwise a
+    // point exactly at a cutoff can be missed even on a two-shot network.
+    let (redundancy, correction, z) = if raw < 0.0625 {
       // The independent deleted fit does not subtract nearly equal variances.
       // With innovation variance S, redundancy = observation variance / S.
       let other = self.refit_without(i)

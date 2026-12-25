@@ -26,3 +26,16 @@ test "empty field book fails" {
   }
   assert_true(bad)
 }
+
+///|
+test "field reduction retains small corrections between opposite readings" {
+  let tiny = 1.0 / 34359738368.0
+  let rows : Array[Reading] = [
+    { back: 900000.0, fore: 0.0, back_m: 1.0, fore_m: 1.0, },
+    { back: tiny, fore: 0.0, back_m: 1.0, fore_m: 1.0, },
+    { back: 0.0, fore: 900000.0, back_m: 1.0, fore_m: 1.0, },
+  ]
+  let run = reduce_run(0, 1, rows, 1.0)
+  assert_eq(run.shot.rise, tiny)
+  assert_eq(run.turns[2], tiny)
+}

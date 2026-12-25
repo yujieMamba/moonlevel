@@ -45,25 +45,31 @@ pub fn Network::closure(
     last = b
     coeff[step.index] += sign
   }
-  let expected = if last == start {
-    0.0
+  let (expected, tail) = if last == start {
+    (0.0, 0.0)
   } else {
     match (self.control[start], self.control[last]) {
-      (Some(a), Some(b)) => b - a
+      (Some(a), Some(b)) => two_sum(b, -a)
       _ => raise Invalid("open walk needs two benchmarks")
     }
   }
-  let mut observed = 0.0
+  let sum = LevelSum::new()
   let mut variance = 0.0
   for i, k in coeff {
     let e = self.edges[i]
-    observed += k.to_double() * e.rise
+    if k == 0 {
+      continue
+    }
+    sum.add(k.to_double() * e.rise)
+    sum.add(product_tail(k.to_double(), e.rise))
     let error = k.to_double() * e.sigma
     variance += error * error
   }
   guard variance > 0.0 else { raise Invalid("walk cancels itself") }
   let sigma = variance.sqrt()
-  let misclosure = observed - expected
+  let observed = sum.value()
+  sum.add(-tail)
+  let misclosure = sum.value(offset=-expected)
   {
     start,
     end: last,

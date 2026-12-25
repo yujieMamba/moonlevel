@@ -43,11 +43,14 @@ pub fn Precision::bias_shift(
     raise Invalid("bias count")
   }
   let budget = self.budget(target)
-  let mut shift = 0.0
+  let effects = LevelSum::new()
   for i, bias in biases {
     check_value(bias)
-    shift += budget[i].height_per_metre * bias
+    let scale = budget[i].height_per_metre
+    effects.add(scale * bias)
+    effects.add(product_tail(scale, bias))
   }
+  let shift = effects.value()
   guard shift.is_finite() else { raise Numeric("bias shift overflow") }
   shift
 }

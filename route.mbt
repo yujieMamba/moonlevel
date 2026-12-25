@@ -20,7 +20,7 @@ pub fn balance_route(
     raise Invalid("route length")
   }
   let mut total = 0.0
-  let mut rise = 0.0
+  let rise = LevelSum::new(initial~)
   let seen = Array::make(256, false)
   let mut last = legs[0].start
   for e in legs {
@@ -29,17 +29,17 @@ pub fn balance_route(
     seen[e.start] = true
     guard !seen[e.end] else { raise Invalid("route revisits point") }
     last = e.end
-    rise += e.rise
+    rise.add(e.rise)
     total += e.sigma * e.sigma
   }
-  let error = final_height - initial - rise
+  let error = -rise.value(offset=-final_height)
   let suffix = Array::make(legs.length() + 1, 0.0)
   for index = legs.length() - 1; index >= 0; index = index - 1 {
     let sigma = legs[index].sigma
     suffix[index] = suffix[index + 1] + sigma * sigma
   }
   let mut variance = 0.0
-  let mut raw = initial
+  let raw = LevelSum::new(initial~)
   let result = [
     RoutePoint::{
       point: legs[0].start,
@@ -49,14 +49,14 @@ pub fn balance_route(
     },
   ]
   for i, e in legs {
-    raw += e.rise
+    raw.add(e.rise)
     variance += e.sigma * e.sigma
     let fraction = variance / total
     let correction = error * fraction
     let value = if i == legs.length() - 1 {
       final_height
     } else {
-      raw + correction
+      raw.value(offset=correction)
     }
     let sigma = (fraction * suffix[i + 1]).sqrt()
     result.push({

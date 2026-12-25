@@ -9,7 +9,7 @@
 ```sh
 moon new demo --user test --name demo
 cd demo
-moon add yujieMamba/moonlevel@0.1.2
+moon add yujieMamba/moonlevel@0.1.3
 ```
 
 把 `cmd/main/moon.pkg` 替换为以下内容。
@@ -63,12 +63,12 @@ moon run cmd/main --target wasm-gc --deny-warn
 
 1. `Network::new` 保存输入快照。用 `components` 检查连通分量，`critical_lines` 找出移除后会失去基准的测段。`closure` 支持沿反向行走，重复使用同一观测时按净系数计算方差。`circuits` 只枚举基本回路。单条附合路线可以直接用 `balance_route`。
 2. `adjust` 消去固定点，以路径高程为初值，最小化各测段改正数除以标准差后的平方和。分开保留基准权重和点间权重，用对角缩放的 Cholesky 分解求解，再在测段上迭代改正。设自由点数为 n、测段数为 m，普通平差的时间为 O(m + n³)，空间为 O(m + n²)。`robust` 使用有权重下限的 Huber 迭代，应检查 `converged`，不会自动删除测段。
-3. `Solution.precision` 由同一分解求协方差。`elevation` 和 `difference` 返回估值及标准差。后者在相近方差相减时改用三角分解传播。`contrast` 可计算线性组合。`diagnose` 返回冗余度和单位权中误差，零自由度时后者为 `None`。先验精度不会再乘以该统计量。协方差逐列精化的时间为 O(n³ + nm)。对冗余度低于 `1e-4` 的非关键段，诊断会单独删段重算，避免两个近似相等的方差相减；每次重算另需 O(m + n³) 时间。`omit` 对丢失基准或无法稳定重算的测段返回 `None`。
+3. `Solution.precision` 由同一分解求协方差。`elevation` 和 `difference` 返回估值及标准差。后者在相近方差相减时改用三角分解传播。`contrast` 可计算线性组合。`diagnose` 返回冗余度和单位权中误差，零自由度时后者为 `None`。先验精度不会再乘以该统计量。协方差逐列精化的时间为 O(n³ + nm)。对初算冗余度低于 `1/16` 的非关键段，诊断会单独删段重算，避免两个近似相等的方差相减；每次重算另需 O(m + n³) 时间。`omit` 对丢失基准或无法稳定重算的测段返回 `None`。
 4. `budget` 分解单点方差，`bias_shift` 传播指定偏差，`omit` 估计留一影响，`check_benchmark` 释放一个控制点复核。`estimate_trend` 对独立多期估值拟合线性趋势，时间单位由调用方统一。完整签名见 [公开接口](pkg.generated.mbti)。
 
 ### 适用范围和错误
 
-多期趋势要求时间严格递增。请尽量用相对于首期的时间，例如从首次观测起经过的秒数。若加权中心时刻的舍入误差超过加权时间标准差的百万分之一，`estimate_trend` 返回 `Numeric`，以免用错误的时刻预测位移和精度。此时可将各期及预测时刻减去相同的时间原点后重试。
+多期趋势要求时间严格递增。请尽量用相对于首期的时间，例如从首次观测起经过的秒数。若加权中心时刻的舍入误差超过加权时间标准差的百万分之一，`estimate_trend` 返回 `Numeric`，以免用错误的时刻预测位移和精度。此时可将各期及预测时刻减去相同的时间原点后重试。通过检查时，参考高程对应实际存储的参考时刻，预测标准差仍以该时刻近似加权中心。若浮点表示已无法在观测精度内复现拟合高程，函数也会返回 `Numeric`；请改用相对高程和相对时间。
 
 固定点视为精确，测段独立。每个分量至少要有一个基准。仅关心相对结果时可显式调用 `with_local_datums`，并记录其 `artificial` 点。跨期比较由调用方保证同名点是相同物理点、垂直基准一致且两期独立。`Survey.changes` 按点名对齐，检查点名集合和固定值，结果使用第一期的点号。底层 `Precision.changes` 只知道点号，调用方必须事先保证两期编号一致。稳健解的精度基于最后的有效权重。
 

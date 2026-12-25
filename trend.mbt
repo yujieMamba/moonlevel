@@ -60,25 +60,67 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
     th += t * h
   }
   guard tt > 1.0e-24 else { raise Numeric("time spread too small") }
-  let reference_time = t0 + center
-  let rounding = (reference_time - t0 - center).abs()
-  guard rounding <= 1.0e-6 * (tt / sum).sqrt() else {
+  let (reference_time, time_tail) = two_sum(t0, center)
+  guard time_tail.abs() <= 1.0e-6 * (tt / sum).sqrt() else {
     raise Numeric("epoch center lost precision; use relative times")
   }
-  let slope = th / tt
-  let mut weighted_sum = 0.0
+  // Fit the residuals of a provisional line. Recover the product and
+  // subtraction tails *before* scaling by a potentially tiny epoch sigma.
+  let initial_rate = th / tt
+  let offsets = []
+  let level = LevelSum::new()
+  let drift = LevelSum::new()
   for e in series {
-    let residual = (e.height.value - h0 - mean - slope * (e.time - t0 - center)) /
-      e.height.sigma
-    weighted_sum += residual * residual
+    let (dt, dt_low) = two_sum(e.time, -t0)
+    let (dh, dh_low) = two_sum(e.height.value, -h0)
+    let offset = dh -
+      initial_rate * dt +
+      (dh_low - product_tail(initial_rate, dt) - initial_rate * dt_low)
+    offsets.push(offset)
+    let w = offset / (e.height.sigma * e.height.sigma)
+    level.add(w)
+    drift.add(w * (dt - center))
+  }
+  let mean_offset = level.value() / sum
+  let correction = drift.value() / tt
+  let slope = initial_rate + correction
+  // The intercept belongs to the stored timestamp, not the unrounded center.
+  let base = line_value(h0, initial_rate, t0, reference_time)
+  let intercept = base + (mean_offset - correction * time_tail)
+  let scatter = LevelSum::new()
+  for i, e in series {
+    let residual = offsets[i] -
+      mean_offset -
+      correction * (e.time - t0 - center)
+    let predicted = line_value(intercept, slope, reference_time, e.time)
+    guard (e.height.value - predicted - residual).abs() <=
+      e.height.sigma + 1.0e-12 * residual.abs() else {
+      raise Numeric(
+        "trend lost height precision; use relative heights and times",
+      )
+    }
+    let z = residual / e.height.sigma
+    scatter.add(z * z)
   }
   {
     reference_time,
-    reference_height: { value: h0 + mean, sigma: 1.0 / sum.sqrt(), },
+    reference_height: { value: intercept, sigma: 1.0 / sum.sqrt(), },
     rate: { value: slope, sigma: 1.0 / tt.sqrt(), },
-    weighted_sum,
+    weighted_sum: scatter.value(),
     degrees: series.length() - 2,
   }
+}
+
+///|
+fn line_value(
+  h : Double,
+  slope : Double,
+  origin : Double,
+  time : Double,
+) -> Double {
+  let (dt, tail) = two_sum(time, -origin)
+  let (value, error) = two_sum(h, dt * slope)
+  value + (error + product_tail(dt, slope) + tail * slope)
 }
 
 ///|
@@ -87,7 +129,12 @@ pub fn Trend::predict(self : Trend, time : Double) -> Estimate raise LevelError 
     raise Invalid("prediction time")
   }
   let delta = time - self.reference_time
-  let value = self.reference_height.value + delta * self.rate.value
+  let value = line_value(
+    self.reference_height.value,
+    self.rate.value,
+    self.reference_time,
+    time,
+  )
   let a = self.reference_height.sigma
   let b = delta * self.rate.sigma
   let sigma = (a * a + b * b).sqrt()
