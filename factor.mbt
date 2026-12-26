@@ -4,6 +4,8 @@
 priv struct Factor {
   lower : Array[Array[Double]]
   scale : Array[Double]
+  pivots : Array[Double]
+  ground : Array[Double]
 }
 
 ///|
@@ -52,6 +54,7 @@ fn factor(
       sums
     }
   }
+  let pivots = Array::make(n, 0.0)
   let lost = Array::make(n, 0.0)
   for i in 0..<n {
     anchors[i] += lost[i]
@@ -64,6 +67,7 @@ fn factor(
     guard pivot * scale[i] * scale[i] > 1.0e-12 && pivot.is_finite() else {
       raise Numeric("ill-conditioned datum")
     }
+    pivots[i] = pivot
     let root = pivot.sqrt()
     matrix[i][i] = root * scale[i]
     // Keep column i unscaled until all trailing entries have been updated.
@@ -78,10 +82,13 @@ fn factor(
       }
     }
     for j in (i + 1)..<n {
+      // The correction in this upper entry was already consumed. Save
+      // the reduced conductance for difference-preserving substitution.
+      matrix[i][j] = -matrix[j][i]
       matrix[j][i] = matrix[j][i] / root * scale[j]
     }
   }
-  { lower: matrix, scale, }
+  { lower: matrix, scale, pivots, ground: anchors, }
 }
 
 ///|
@@ -110,4 +117,46 @@ fn Factor::solve(
     guard y[i].is_finite() else { raise Numeric("non-finite solution") }
   }
   y
+}
+
+///|
+// Solve using the same elimination, but reconstruct each potential relative
+// to its strongest remaining neighbour (or ground). Summing absolute
+// potentials first would lose a tiny voltage drop on a high-weight edge.
+fn Factor::response(self : Factor, rhs : Array[Double]) -> Array[LevelSum] {
+  let n = rhs.length()
+  let load = rhs.copy()
+  let low = Array::make(n, 0.0)
+  let x = Array::makei(n, _ => LevelSum::new())
+  let ground = LevelSum::new()
+  for i in 0..<n {
+    load[i] += low[i]
+    for j in (i + 1)..<n {
+      let g = self.lower[i][j]
+      if g != 0.0 {
+        accumulate(load, low, j, load[i] * (g / self.pivots[i]))
+      }
+    }
+  }
+  for i = n - 1; i >= 0; i = i - 1 {
+    let mut base = ground
+    let mut best = self.ground[i]
+    for j in (i + 1)..<n {
+      if self.lower[i][j] > best {
+        best = self.lower[i][j]
+        base = x[j]
+      }
+    }
+    let flow = LevelSum::new(initial=load[i])
+    flow.add(-self.ground[i] * base.value())
+    for j in (i + 1)..<n {
+      let g = self.lower[i][j]
+      if g != 0.0 {
+        flow.add(g * x[j].minus(base).value())
+      }
+    }
+    x[i] = base.copy()
+    x[i].add(flow.value() / self.pivots[i])
+  }
+  x
 }

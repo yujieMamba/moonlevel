@@ -13,6 +13,7 @@ pub(all) struct Diagnostics {
   weighted_sum : Double
   degrees : Int32
   unit_sigma : Double?
+  roundoff : Array[Double]
 }
 
 ///|
@@ -75,7 +76,49 @@ pub fn Precision::diagnose(self : Precision) -> Diagnostics raise LevelError {
   } else {
     Some((weighted_sum / degrees.to_double()).sqrt())
   }
-  { rows, weighted_sum, degrees, unit_sigma, }
+  let roundoff = self.residual_roundoff(rows)
+  { rows, weighted_sum, degrees, unit_sigma, roundoff, }
+}
+
+///|
+// For h = A Q A^T W, the derivative of correction i with respect
+// to rise j is h_ij - I_ij. Apply the absolute derivatives to source
+// rounding only. Separate networks and exact controls do not transmit
+// error. Use the known redundancy on the diagonal to avoid 1 - h_ii.
+fn Precision::residual_roundoff(
+  self : Precision,
+  rows : Array[Residual],
+) -> Array[Double] {
+  let edges = self.solution.network.edges
+  let bounds = Array::make(edges.length(), 0.0)
+  if self.solution.network.decimal_source {
+    return bounds
+  }
+  let response = Array::make(self.solution.network.count, 0.0)
+  for j, e in edges {
+    let error = rise_roundoff(e.rise)
+    if error == 0.0 || self.critical[j] {
+      continue
+    }
+    let scale = error / (e.sigma * e.sigma)
+    for p in 0..<response.length() {
+      response[p] = self.coupling(p, e.start, e.end)
+    }
+    for i, target in edges {
+      if i == j {
+        bounds[i] += rows[i].redundancy * error
+      } else if !self.critical[i] {
+        bounds[i] += (response[target.end] - response[target.start]).abs() *
+          scale
+      }
+    }
+  }
+  for i, row in rows {
+    if row.redundancy > 0.0 {
+      bounds[i] /= edges[i].sigma * row.redundancy.sqrt()
+    }
+  }
+  bounds
 }
 
 ///|
@@ -86,44 +129,14 @@ pub fn Diagnostics::flagged(
   guard cutoff > 0.0 && cutoff.is_finite() else {
     raise Invalid("standardized residual cutoff")
   }
-  // With one independent condition the residual projector is u*u^T.
-  // All testable rows represent that same condition (up to sign), so a
-  // reading error on row i changes its standardized value by at most
-  // |u_i| * error_i / sigma_i. Sum those contributions only once.
-  let common = if self.degrees == 1 {
-    self.rows.fold(init=0.0, (acc, r) => acc + r.input_roundoff())
-  } else {
-    0.0
-  }
   let result = []
   for r in self.rows {
     if r.standardized is Some(z) && z != 0.0 {
-      // For several independent conditions the public rows do not encode
-      // cross-leverages. Only attribute this row's own measurement error;
-      // an unrelated observation must not widen its decision interval.
-      let bound = if self.degrees == 1 { common } else { r.input_roundoff() }
+      let bound = self.roundoff.get(r.index).unwrap_or(0.0)
       if meets_cutoff(z.abs() + bound, cutoff) {
         result.push(r.index)
       }
     }
   }
   result
-}
-
-///|
-fn Residual::input_roundoff(self : Residual) -> Double {
-  guard self.standardized is Some(z) &&
-    self.correction != 0.0 &&
-    self.redundancy > 0.0 else {
-    return 0.0
-  }
-  // Only a measured rise can lose bits at the Shot boundary. In particular
-  // a leave-one-out prediction need not be a decimal even on an exact table.
-  // Allow for rounding fitted and then subtracting the correction.
-  let observed = self.fitted - self.correction
-  let slack = 2.220446049250313e-16 *
-    (self.fitted.abs() + self.correction.abs())
-  let error = rise_roundoff(observed, reconstruction=slack)
-  // sqrt(redundancy)/sigma = |z| * redundancy / |correction|.
-  error * (z * self.redundancy / self.correction).abs()
 }

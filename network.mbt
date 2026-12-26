@@ -26,6 +26,7 @@ struct Network {
   count : Int32
   control : Array[Double?]
   edges : Array[Shot]
+  decimal_source : Bool
 }
 
 ///|
@@ -72,7 +73,7 @@ pub fn Network::new(
   for e in shots {
     check_shot(e, count)
   }
-  { count, control, edges: shots.copy(), }
+  { count, control, edges: shots.copy(), decimal_source: false, }
 }
 
 ///|

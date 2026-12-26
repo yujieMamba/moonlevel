@@ -91,30 +91,37 @@ fn Network::stationary(
   let score = Array::makei(self.count, _ => LevelSum::new())
   let clipped = []
   for e in self.edges {
-    let r = fit.residual(e)
-    let z = r.abs() / e.sigma
-    let floor = e.sigma / 100.0
-    let force = if z <= k || k / z <= floor * floor {
-      let sigma = if z <= k { e.sigma } else { 100.0 }
-      active.push(Shot::{ ..e, rise: 0.0, sigma, })
-      r / (sigma * sigma)
+    let residual = fit.gap(e.start, e.end)
+    residual.add_reading(-e.rise)
+    let r = residual.value()
+    let piece = huber_piece(residual, e.sigma, k)
+    let sigma = LevelSum::new(initial=e.sigma)
+    sigma.add(decimal_tail(e.sigma, places=17))
+    // Keep the quotient tail before summing scores. A very weak spring
+    // amplifies differences between otherwise cancelling clipped forces.
+    let force = if piece != 1 && piece != -1 {
+      let effective = if piece == 0 { e.sigma } else { 100.0 }
+      active.push(Shot::{ ..e, rise: 0.0, sigma: effective, })
+      let variance = if piece == 0 {
+        sigma.times(sigma)
+      } else {
+        LevelSum::new(initial=10000.0)
+      }
+      residual.quotient(variance)
     } else {
-      let f = if r > 0.0 { k / e.sigma } else { -k / e.sigma }
-      clipped.push((e.start, e.end, e.sigma, r > 0.0))
+      let inv = LevelSum::new(initial=if r > 0.0 { 1.0 } else { -1.0 }).quotient(
+        sigma,
+      )
+      clipped.push((e.start, e.end, inv))
+      let f = LevelSum::new()
+      f.add_scaled(inv, k)
       f
     }
-    score[e.start].add(force)
-    score[e.end].add(-force)
-  }
-  if clipped.is_empty() {
-    return true
+    score[e.start].add_scaled(force, 1.0)
+    score[e.end].add_scaled(force, -1.0)
   }
   let fixed = self.control.map(h => if h is Some(_) { Some(0.0) } else { None })
-  let curvature : Network = {
-    count: self.count,
-    control: fixed,
-    edges: active,
-  }
+  let curvature : Network = { ..self, control: fixed, edges: active, }
   let group = Array::make(self.count, -1)
   for c in curvature.components() {
     if c.controls.is_empty() {
@@ -129,12 +136,8 @@ fn Network::stationary(
   // Factor out k before summing the signed reciprocal sigmas. Even a
   // second-order tilt can move the minimum all the way to a distant kink.
   // If cancellation cannot be certified, leave convergence unconfirmed.
-  for (a, b, sigma, positive) in clipped {
+  for (a, b, inv) in clipped {
     if group[a] != group[b] {
-      let sign = if positive { 1.0 } else { -1.0 }
-      let inv = LevelSum::new(initial=sign).quotient(
-        LevelSum::new(initial=sigma),
-      )
       if group[a] >= 0 {
         balance[group[a]].add_scaled(inv, 1.0)
       }
@@ -161,5 +164,53 @@ fn Network::stationary(
       return false
     }
   }
+  // A local Newton step is a certificate only within the piece whose
+  // Hessian we solved. Crossing either kink can remove the only spring
+  // on a component. In that case let IRLS continue rather than declaring
+  // a minimum on the extrapolated quadratic.
+  for e in self.edges {
+    let a = tangent.free[e.start]
+    let b = tangent.free[e.end]
+    let r = fit.gap(e.start, e.end)
+    r.add_reading(-e.rise)
+    let old = huber_piece(r, e.sigma, k)
+    if a >= 0 {
+      r.add(-step[a])
+    }
+    if b >= 0 {
+      r.add(step[b])
+    }
+    if old != huber_piece(r, e.sigma, k) {
+      return false
+    }
+  }
   true
+}
+
+///|
+// The slope has a central quadratic, two clipped pieces and, beyond
+// the weight floor, two quadratic tails. Compare low parts at the kinks:
+// a rounded z alone can land on the wrong side of a very flat interval.
+fn huber_piece(residual : LevelSum, sigma : Double, k : Double) -> Int32 {
+  let r = residual.value()
+  if sigma == 100.0 || k > 1.0e100 {
+    return 0
+  }
+  let sign = if r < 0.0 { -1 } else { 1 }
+  let magnitude = LevelSum::new()
+  magnitude.add_scaled(residual, sign.to_double())
+  let s = LevelSum::new(initial=sigma)
+  s.add(decimal_tail(sigma, places=17))
+  let inner = magnitude.copy()
+  inner.add_scaled(s, -k)
+  if inner.value() <= 0.0 {
+    return 0
+  }
+  let outer = magnitude.times(s)
+  outer.add_scaled(LevelSum::new(initial=k), -10000.0)
+  if outer.value() >= 0.0 {
+    2 * sign
+  } else {
+    sign
+  }
 }

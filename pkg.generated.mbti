@@ -74,6 +74,7 @@ pub(all) struct Diagnostics {
   weighted_sum : Double
   degrees : Int32
   unit_sigma : Double?
+  roundoff : Array[Double]
 }
 pub fn Diagnostics::flagged(Self, Double) -> Array[Int32] raise LevelError
 

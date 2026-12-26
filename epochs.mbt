@@ -80,7 +80,7 @@ pub fn Survey::changes(
     start: remap[e.start],
     end: remap[e.end],
   })
-  let aligned : Network = { count: self.net.count, control, edges, }
+  let aligned : Network = { ..later.net, control, edges, }
   self.net.adjust().precision().changes(aligned.adjust().precision(), cutoff)
 }
 
@@ -88,6 +88,9 @@ pub fn Survey::changes(
 // Propagate only rounding of the source rises through the same derivatives
 // as budget(). A large fixed datum must not broaden a displacement test.
 fn Precision::height_roundoff(self : Precision, p : Int32) -> Double {
+  if self.solution.network.decimal_source {
+    return 0.0
+  }
   let mut bound = 0.0
   for e in self.solution.network.edges {
     let error = rise_roundoff(e.rise)

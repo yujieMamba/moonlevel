@@ -100,3 +100,41 @@ test "a common shift of parallel decimal shots never widens the alert band" {
     assert_false(d.flagged(3.0).contains(0))
   }
 }
+
+///|
+// The two merged rises differ by 1800/17 micrometres. Their combined
+// sigma is 600/17 micrometres, so both residuals have exactly |z| = 3.
+test "independent or benchmark-sharing observations cannot change pooled alerts" {
+  for delta in [0.0, -1.0e-9, 1.0e-9] {
+    let a = check_pair(
+      leg(0, 1, 1.0001, s=0.000024),
+      leg(1, 0, -1.0001, s=0.000045),
+      3.0,
+    )
+    let b = check_pair(
+      leg(0, 1, 1.000236 + delta, s=0.000032),
+      leg(1, 0, -1.0001, s=0.000060),
+      3.0,
+    )
+    assert_true(a.accepted && b.accepted)
+    for shots in [[a.merged, b.merged], [b.merged, a.merged]] {
+      for other in [2, 0, 1] {
+        let marks = if other == 2 {
+          [mark(0, 0.0), mark(2, 20.0)]
+        } else {
+          [mark(0, 0.0)]
+        }
+        let count = if other == 2 { 4 } else { 3 }
+        let data = shots.copy()
+        for _ in 0..<3 {
+          data.push(leg(other, count - 1, 0.0, s=0.001))
+          let q = Network::new(count, marks, data)
+            .adjust()
+            .precision()
+            .diagnose()
+          assert_eq(q.flagged(3.0), if delta < 0.0 { [] } else { [0, 1] })
+        }
+      }
+    }
+  }
+}

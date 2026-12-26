@@ -9,37 +9,33 @@ pub(all) struct Estimate {
 /// are exact, so their rows and columns are zero.
 struct Precision {
   solution : Solution
-  inverse : Array[Array[Double]]
-  remainder : Array[Array[Double]]
+  inverse : Array[Array[LevelSum]]
   critical : Array[Bool]
 }
 
 ///|
 pub fn Solution::precision(self : Solution) -> Precision raise LevelError {
   let count = self.system.scale.length()
-  let inverse = square(count)
-  let remainder = square(count)
+  let inverse = []
+  let zero = LevelSum::new()
   for i in 0..<count {
     let rhs = Array::make(count, 0.0)
     rhs[i] = 1.0
-    let column = self.system.solve(rhs)
-    guard column[i] > 0.0 else { raise Numeric("invalid covariance diagonal") }
-    inverse[i] = column
-    // A short leg on a long shared path can disappear in rounded inverse
-    // entries. Refine A x = e_i in edge space and retain each low part.
-    let tail = remainder[i]
-    for _ in 0..<2 {
+    let column = self.system.response(rhs)
+    // Each column is the potential under a unit load. A short series leg
+    // after a weak stem can be over twenty orders smaller than that common
+    // potential. Retain the entire expansion through edge differencing and
+    // verify current balance, not just the total variance budget.
+    for pass in 0..<4 {
       let error = Array::make(count, 0.0)
       let low = Array::make(count, 0.0)
       error[i] = 1.0
       for e in self.network.edges {
         let a = self.free[e.start]
         let b = self.free[e.end]
-        let x = if a < 0 { 0.0 } else { column[a] }
-        let y = if b < 0 { 0.0 } else { column[b] }
-        let dx = if a < 0 { 0.0 } else { tail[a] }
-        let dy = if b < 0 { 0.0 } else { tail[b] }
-        let current = (y - x + (dy - dx)) / (e.sigma * e.sigma)
+        let x = if a < 0 { zero } else { column[a] }
+        let y = if b < 0 { zero } else { column[b] }
+        let current = y.minus(x).value() / (e.sigma * e.sigma)
         if a >= 0 {
           accumulate(error, low, a, current)
         }
@@ -47,22 +43,30 @@ pub fn Solution::precision(self : Solution) -> Precision raise LevelError {
           accumulate(error, low, b, -current)
         }
       }
+      let mut defect = 0.0
       for j in 0..<count {
         error[j] += low[j]
+        defect += error[j].abs()
       }
-      let delta = self.system.solve(error)
+      if defect <= 1.0e-13 {
+        break
+      }
+      guard pass < 3 else { raise Numeric("unbalanced covariance response") }
+      let delta = self.system.response(error)
       for j in 0..<count {
-        let (hi, lo) = two_sum(column[j], delta[j] + tail[j])
-        column[j] = hi
-        tail[j] = lo
+        column[j].add_scaled(delta[j], 1.0)
       }
     }
+    guard column[i].value() > 0.0 else {
+      raise Numeric("invalid covariance diagonal")
+    }
+    inverse.push(column)
   }
   let critical = Array::make(self.network.edges.length(), false)
   for line in self.network.critical_lines() {
     critical[line.index] = true
   }
-  { solution: self, inverse, remainder, critical, }
+  { solution: self, inverse, critical, }
 }
 
 ///|
@@ -79,7 +83,7 @@ pub fn Precision::covariance(
   if i < 0 || j < 0 {
     0.0
   } else {
-    self.inverse[i.max(j)][i.min(j)]
+    self.inverse[i.max(j)][i.min(j)].value()
   }
 }
 
@@ -99,14 +103,12 @@ fn Precision::coupling(
   let j = self.solution.free[a]
   let k = self.solution.free[b]
   if j < 0 {
-    return if k < 0 { 0.0 } else { self.inverse[i][k] }
+    return if k < 0 { 0.0 } else { self.inverse[i][k].value() }
   }
   if k < 0 {
-    return -self.inverse[i][j]
+    return -self.inverse[i][j].value()
   }
-  self.inverse[i][k] -
-  self.inverse[i][j] +
-  (self.remainder[i][k] - self.remainder[i][j])
+  self.inverse[i][k].minus(self.inverse[i][j]).value()
 }
 
 ///|

@@ -131,5 +131,8 @@ pub fn parse_survey(text : String) -> Survey raise LevelError {
       _ => raise Invalid("line \{line}: expected M or D record")
     }
   }
-  { names, net: Network::new(names.length(), marks, shots), }
+  // Only the parser can certify that the original observations were
+  // decimal readings, not rounded results of field or pooling operations.
+  let net = Network::new(names.length(), marks, shots)
+  { names, net: Network::{ ..net, decimal_source: true, }, }
 }
