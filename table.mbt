@@ -52,7 +52,11 @@ fn intern_station(
 ///|
 /// Simple fixed-point syntax is deliberate. Field records never accept
 /// exponents, NaN or locale-dependent separators.
-fn decimal(text : String, line : Int32) -> Double raise LevelError {
+fn decimal(
+  text : String,
+  line : Int32,
+  divisor~ : Double = 1.0,
+) -> Double raise LevelError {
   guard text.length() > 0 && text.length() <= 24 else {
     raise Invalid("line \{line}: number length")
   }
@@ -81,7 +85,8 @@ fn decimal(text : String, line : Int32) -> Double raise LevelError {
   guard digits > 0 && digits <= 15 && (!dot || scale > 1.0) else {
     raise Invalid("line \{line}: decimal precision")
   }
-  sign * numerator / scale
+  // Convert millimetres before rounding, not via an intermediate Double.
+  sign * numerator / (scale * divisor)
 }
 
 ///|
@@ -93,11 +98,16 @@ pub fn parse_survey(text : String) -> Survey raise LevelError {
   let marks = []
   let shots = []
   let mut line = 0
+  let mut offset = 0
   for row in text.split("\n") {
     line += 1
-    guard row.length() <= 256 else {
-      raise TooLarge("line \{line}: record length")
-    }
+    // split removes LF but retains its paired CR. Count every other
+    // code unit, including whitespace and an unpaired CR at EOF.
+    let end = offset + row.length()
+    let crlf = end < text.length() && row.has_suffix("\r")
+    offset = end + 1
+    let length = if crlf { row.length() - 1 } else { row.length() }
+    guard length <= 256 else { raise TooLarge("line \{line}: record length") }
     let body = row.trim()
     if body.length() == 0 || body.has_prefix("#") {
       continue
@@ -115,7 +125,7 @@ pub fn parse_survey(text : String) -> Survey raise LevelError {
         let start = intern_station(names, a, line)
         let end = intern_station(names, b, line)
         let rise = decimal(h, line)
-        let sigma = decimal(s, line) / 1000.0
+        let sigma = decimal(s, line, divisor=1000.0)
         shots.push(Shot::{ start, end, rise, sigma, })
       }
       _ => raise Invalid("line \{line}: expected M or D record")

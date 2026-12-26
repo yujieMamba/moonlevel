@@ -39,6 +39,20 @@ fn Network::seed(self : Network) -> Array[LevelSum] {
 }
 
 ///|
+// A rounded 1/s² can bias the mean of opposite large residuals even
+// when their products are accumulated exactly. Retain the first-order
+// correction (1 - w * s²) / s² for residual refinement only; the matrix
+// with ordinary weights is still a good preconditioner for this solve.
+fn shot_weight(sigma : Double) -> (Double, Double) {
+  let variance = sigma * sigma
+  let w = 1.0 / variance
+  let tail = decimal_tail(sigma, places=17)
+  let variance_low = product_tail(sigma, sigma) + 2.0 * sigma * tail
+  let error = 1.0 - w * variance - product_tail(w, variance) - w * variance_low
+  (w, error / variance)
+}
+
+///|
 pub fn Network::adjust(self : Network) -> Solution raise LevelError {
   self.check_datum()
   let mut n = 0
@@ -53,10 +67,11 @@ pub fn Network::adjust(self : Network) -> Solution raise LevelError {
   let ground = Array::make(n, 0.0)
   let ground_low = Array::make(n, 0.0)
   let diagonal_low = Array::make(n, 0.0)
-  for e in self.edges {
+  let weights = self.edges.map(e => shot_weight(e.sigma))
+  for index, e in self.edges {
     let a = free[e.start]
     let b = free[e.end]
-    let w = 1.0 / (e.sigma * e.sigma)
+    let (w, _) = weights[index]
     if a >= 0 {
       accumulate(matrix[a], diagonal_low, a, w)
     }
@@ -87,7 +102,7 @@ pub fn Network::adjust(self : Network) -> Solution raise LevelError {
   // significant part of a height. Bound work even on ill-conditioned data.
   for step in 0..<24 {
     let rhs = Array::makei(n, _ => LevelSum::new())
-    for e in self.edges {
+    for index, e in self.edges {
       let a = free[e.start]
       let b = free[e.end]
       if a < 0 && b < 0 {
@@ -95,12 +110,14 @@ pub fn Network::adjust(self : Network) -> Solution raise LevelError {
       }
       let gap = fit.gap(e.start, e.end)
       gap.add_reading(-e.rise)
-      let w = 1.0 / (e.sigma * e.sigma)
+      let (w, low) = weights[index]
       if a >= 0 {
         rhs[a].add_scaled(gap, w)
+        rhs[a].add_scaled(gap, low)
       }
       if b >= 0 {
         rhs[b].add_scaled(gap, -w)
+        rhs[b].add_scaled(gap, -low)
       }
     }
     // A scalar system needs no square-root round trip: opposing

@@ -174,3 +174,53 @@ test "reciprocal mean and two-leg route preserve small heights near zero" {
     }
   }
 }
+
+///|
+// Weights 9:1 give a mean of 1 m and variance 0.009 mm² in either
+// order of the two signs. Adding 0.135² gives exactly 0.165² mm².
+test "a cancelling weighted mean preserves the inclusive three sigma boundary" {
+  for
+    readings in [
+      "D,A,B,0.9,0.1\nD,A,B,1.9,0.3", "D,A,B,1.1,0.1\nD,A,B,0.1,0.3", "D,B,A,-1.9,0.3\nD,A,B,0.9,0.1",
+    ] {
+    let base = "M,A,100\n" + readings
+    let first = parse_survey(base)
+    for
+      (rise, alert) in [
+        ("1.000494999", false),
+        ("1.000495", true),
+        ("1.000495001", true),
+        ("0.999505001", false),
+        ("0.999505", true),
+        ("0.999504999", true),
+      ] {
+      let last = "D,A,B,\{rise},0.135"
+      let combined = parse_survey(base + "\n" + last)
+      let report = combined.report(3.0)
+      assert_true(
+        report.residuals.has_suffix(",\{alert}\n"),
+        msg="\{readings} at \{rise}",
+      )
+      let later = parse_survey("M,A,100\n" + last)
+      assert_eq(first.changes(later, 3.0)[1].flagged, alert)
+    }
+  }
+}
+
+///|
+test "unrounded reciprocal weights preserve the displacement of a small reading" {
+  // A 9:1 mean of -10 and 90 mm is zero. Combining the mean's
+  // variance with 0.0162² gives an innovation sigma of 0.0198 mm.
+  let before = Network::new(2, [mark(0, 0.0)], [
+    leg(0, 1, -0.01, s=0.000012),
+    leg(0, 1, 0.09, s=0.000036),
+  ])
+  let after = Network::new(2, [mark(0, 0.0)], [
+    leg(0, 1, 0.0000594, s=0.0000162),
+  ])
+  let q = before.adjust().precision()
+  let delta = q.changes(after.adjust().precision(), 3.0)[1]
+  assert_true(delta.flagged)
+  assert_true((delta.standardized.unwrap() - 3.0).abs() < 2.0e-15)
+  assert_true(q.elevation(1).value.abs() < 1.0e-25)
+}

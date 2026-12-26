@@ -5,10 +5,11 @@
 // are exact. Only use a candidate if its division round-trips bit-for-bit;
 // otherwise keep the caller's binary value. The product error is needed
 // even when x * scale rounds to the exact integer.
-fn decimal_tail(x : Double) -> Double {
+// A sigma imported in mm can have three more decimal places in metres.
+fn decimal_tail(x : Double, places~ : Int32 = 14) -> Double {
   let magnitude = x.abs()
   let mut scale = 1.0
-  for _ in 0..<15 {
+  for _ in 0..<(places + 1) {
     let scaled = magnitude * scale
     if scaled >= 1.0e15 {
       break
