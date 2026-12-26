@@ -70,7 +70,9 @@ pub fn reduce_run(
   }
   let distance_m = distance.value()
   let imbalance_m = imbalance.value()
-  let sigma = mm_per_sqrt_km * (distance_m / 1000.0).sqrt() / 1000.0
+  let sigma = derived_sigma(
+    mm_per_sqrt_km * (distance_m / 1000.0).sqrt() / 1000.0,
+  )
   let shot : Shot = { start, end, rise: turns[turns.length() - 1], sigma, }
   check_shot(shot, 256)
   { shot, distance_m, imbalance_m, max_imbalance_m, turns, }

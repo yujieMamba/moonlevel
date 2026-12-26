@@ -34,7 +34,18 @@ pub fn Precision::changes(
     let standardized = if sigma > 0.0 { Some(value / sigma) } else { None }
     let flagged = match standardized {
       None => false
-      Some(z) => meets_cutoff(z.abs(), cutoff)
+      Some(z) => {
+        let magnitude = z.abs()
+        meets_cutoff(magnitude, cutoff) ||
+        (
+          magnitude > 0.0 &&
+          meets_cutoff(
+            magnitude +
+            (self.height_roundoff(p) + later.height_roundoff(p)) / sigma,
+            cutoff,
+          )
+        )
+      }
     }
     result.push(Movement::{
       point: p,
@@ -71,4 +82,20 @@ pub fn Survey::changes(
   })
   let aligned : Network = { count: self.net.count, control, edges, }
   self.net.adjust().precision().changes(aligned.adjust().precision(), cutoff)
+}
+
+///|
+// Propagate only rounding of the source rises through the same derivatives
+// as budget(). A large fixed datum must not broaden a displacement test.
+fn Precision::height_roundoff(self : Precision, p : Int32) -> Double {
+  let mut bound = 0.0
+  for e in self.solution.network.edges {
+    let error = rise_roundoff(e.rise)
+    if error > 0.0 {
+      bound += error *
+        self.coupling(p, e.start, e.end).abs() /
+        (e.sigma * e.sigma)
+    }
+  }
+  bound
 }

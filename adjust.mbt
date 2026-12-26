@@ -284,3 +284,30 @@ pub fn Solution::unknowns(self : Solution) -> Array[Int32] {
   }
   points
 }
+
+///|
+fn LevelSum::add_product(self : LevelSum, a : LevelSum, b : LevelSum) -> Unit {
+  self.add_scaled(a, b.high)
+  for part in b.parts {
+    self.add_scaled(a, part)
+  }
+}
+
+///|
+fn LevelSum::times(self : LevelSum, other : LevelSum) -> LevelSum {
+  let result = LevelSum::new()
+  result.add_product(self, other)
+  result
+}
+
+///|
+// All callers establish a strictly positive denominator before division.
+fn LevelSum::quotient(self : LevelSum, denominator : LevelSum) -> LevelSum {
+  let divisor = denominator.value()
+  let estimate = self.value() / divisor
+  let remainder = self.copy()
+  remainder.add_scaled(denominator, -estimate)
+  let result = LevelSum::new(initial=estimate)
+  result.add(remainder.value() / divisor)
+  result
+}

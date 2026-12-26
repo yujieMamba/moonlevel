@@ -87,3 +87,15 @@ test "refining a noisy trend keeps the nonzero weighted scatter" {
   near(fit.weighted_sum, 1.0 / 3.0)
   near(fit.predict(t).sigma, (2.0 / 3.0).sqrt())
 }
+
+///|
+test "symmetric epoch weights isolate endpoint drift from the middle height" {
+  for end in [1.0e-7, -1.0e-7, 1.0e-8] {
+    let line = estimate_trend([
+      { time: 0.0, height: { value: 0.0, sigma: 2.0e-10, }, },
+      { time: 1.0, height: { value: 1.0e9, sigma: 1.0e-10, }, },
+      { time: 2.0, height: { value: end, sigma: 2.0e-10, }, },
+    ])
+    assert_true((line.rate.value - end / 2.0).abs() < 1.0e-18)
+  }
+}

@@ -49,7 +49,11 @@ pub fn Precision::omit(
   }
   let innovation = -scale * v
   let predicted_rise = shot.rise - innovation
+  // Relative error in the variance difference is amplified by v / remaining.
+  // Propagate it through the innovation before trusting the fast subtraction.
+  let risk = 16.0 * 2.220446049250313e-16 * innovation.abs() * v
   if remaining <= v * 1.0e-4 ||
+    risk > remaining * 1.0e-10 * predicted_rise.abs().max(1.0) ||
     (innovation != 0.0 && predicted_rise.abs() <= 1.0e-6 * innovation.abs()) {
     let other = self.refit_without(index) catch {
       Numeric(_) => return None

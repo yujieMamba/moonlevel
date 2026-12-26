@@ -33,6 +33,8 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
   let weight = LevelSum::new()
   let sum_t = LevelSum::new()
   let sum_h = LevelSum::new()
+  let sum_tt = LevelSum::new()
+  let sum_th = LevelSum::new()
   for i, e in series {
     guard e.time.is_finite() && e.time.abs() <= 1.0e12 else {
       raise Invalid("epoch time")
@@ -44,56 +46,52 @@ pub fn estimate_trend(series : Array[Epoch]) -> Trend raise LevelError {
     guard sigma >= 1.0e-10 && sigma <= 1.0e6 && e.height.value.abs() <= 1.0e9 else {
       raise Invalid("epoch height or sigma")
     }
-    let w = 1.0 / (sigma * sigma)
+    // Carry subtraction and product tails through both normal equations.
+    // Large opposite time-height products can cancel down to a tiny drift.
+    let (w, low) = shot_weight(sigma)
     weight.add(w)
-    sum_t.add(w * (e.time - t0))
-    sum_h.add(w * (e.height.value - h0))
+    weight.add(low)
+    let dt = LevelSum::new(initial=e.time)
+    dt.add(-t0)
+    let dh = LevelSum::new(initial=e.height.value)
+    dh.add(-h0)
+    let wt = LevelSum::new()
+    wt.add_scaled(dt, w)
+    wt.add_scaled(dt, low)
+    sum_t.add_scaled(wt, 1.0)
+    sum_h.add_scaled(dh, w)
+    sum_h.add_scaled(dh, low)
+    sum_tt.add_product(wt, dt)
+    sum_th.add_product(wt, dh)
   }
   let sum = weight.value()
-  let center = sum_t.value() / sum
-  let mean = sum_h.value() / sum
-  let time_power = LevelSum::new()
-  let th = LevelSum::new()
-  for e in series {
-    let t = (e.time - t0 - center) / e.height.sigma
-    let h = (e.height.value - h0 - mean) / e.height.sigma
-    time_power.add(t * t)
-    th.add(t * h)
-  }
-  let tt = time_power.value()
+  let determinant = sum_tt.times(weight).minus(sum_t.times(sum_t))
+  let tt = determinant.value() / sum
   guard tt > 1.0e-24 else { raise Numeric("time spread too small") }
-  let (reference_time, time_tail) = two_sum(t0, center)
-  guard time_tail.abs() <= 1.0e-6 * (tt / sum).sqrt() else {
+  let center = sum_t.quotient(weight)
+  let timestamp = center.copy()
+  timestamp.add(t0)
+  let reference_time = timestamp.value()
+  timestamp.add(-reference_time)
+  guard timestamp.value().abs() <= 1.0e-6 * (tt / sum).sqrt() else {
     raise Numeric("epoch center lost precision; use relative times")
   }
-  // Fit the residuals of a provisional line. Recover the product and
-  // subtraction tails *before* scaling by a potentially tiny epoch sigma.
-  let initial_rate = th.value() / tt
-  let offsets = []
-  let level = LevelSum::new()
-  let drift = LevelSum::new()
-  for e in series {
-    let (dt, dt_low) = two_sum(e.time, -t0)
-    let (dh, dh_low) = two_sum(e.height.value, -h0)
-    let offset = dh -
-      initial_rate * dt +
-      (dh_low - product_tail(initial_rate, dt) - initial_rate * dt_low)
-    offsets.push(offset)
-    let w = offset / (e.height.sigma * e.height.sigma)
-    level.add(w)
-    drift.add(w * (dt - center))
-  }
-  let mean_offset = level.value() / sum
-  let correction = drift.value() / tt
-  let slope = initial_rate + correction
-  // The intercept belongs to the stored timestamp, not the unrounded center.
-  let base = line_value(h0, initial_rate, t0, reference_time)
-  let intercept = base + (mean_offset - correction * time_tail)
+  let rate = sum_th
+    .times(weight)
+    .minus(sum_t.times(sum_h))
+    .quotient(determinant)
+  let mean = sum_h.quotient(weight)
+  let base = mean.minus(timestamp.times(rate))
+  base.add(h0)
+  let slope = rate.value()
+  let intercept = base.value()
   let scatter = LevelSum::new()
-  for i, e in series {
-    let residual = offsets[i] -
-      mean_offset -
-      correction * (e.time - t0 - center)
+  for e in series {
+    let dt = LevelSum::new(initial=e.time)
+    dt.add(-t0)
+    let dh = LevelSum::new(initial=e.height.value)
+    dh.add(-h0)
+    let residual = dh.minus(mean).minus(dt.minus(center).times(rate)).value()
     let predicted = line_value(intercept, slope, reference_time, e.time)
     guard (e.height.value - predicted - residual).abs() <=
       e.height.sigma + 1.0e-12 * residual.abs() else {

@@ -51,3 +51,52 @@ test "the decimal survey report flags both observations on the boundary" {
   assert_true(rows[1].has_suffix(",true"))
   assert_true(rows[2].has_suffix(",true"))
 }
+
+///|
+test "the same subcritical innovation cannot produce opposing CSV decisions" {
+  for
+    (a, b, sigma) in [
+      ("128", "128.000015", "0.00400000001"),
+      ("600000", "600000.000015", "0.004000009"),
+    ] {
+    let first = "D,A,B,\{a},0.003"
+    let second = "D,A,B,\{b},\{sigma}"
+    for rows in [first + "\n" + second, second + "\n" + first] {
+      let survey = parse_survey("M,A,0\n\{rows}")
+      assert_eq(
+        survey.network().adjust().precision().diagnose().flagged(3.0).length(),
+        0,
+      )
+      assert_false(survey.report(3.0).residuals.contains(",true\n"))
+    }
+  }
+}
+
+///|
+test "computed predictions are not additional sources of input rounding" {
+  for (a, c) in [("900000", "899999.000039"), ("1", "0.000039")] {
+    let t = parse_survey(
+      "M,A,0\nD,A,B,\{a},0.003000033\nD,A,C,\{c},0.004000044\nD,B,C,-1.0000000004,0.012000132",
+    )
+    // One condition: |misclosure| / sigma = 0.0390004 / 0.013000143 < 3.
+    let d = t.network().adjust().precision().diagnose()
+    for row in d.rows {
+      near(row.standardized.unwrap().abs(), 0.0390004 / 0.013000143)
+    }
+    assert_eq(d.flagged(3.0), [])
+    assert_eq(d.flagged(2.99999), [0, 1, 2])
+    assert_false(t.report(3.0).residuals.contains(",true"))
+  }
+}
+
+///|
+test "a common shift of parallel decimal shots never widens the alert band" {
+  for base in ["900000", "0"] {
+    let t = parse_survey(
+      "M,A,0\nD,A,B,\{base},0.003200128\nD,A,B,\{base}.000012004,0.00300012\nD,A,B,\{base}.000011994,0.00400016",
+    )
+    let d = t.network().adjust().precision().diagnose()
+    assert_true(d.rows[0].standardized.unwrap().abs() < 2.99999)
+    assert_false(d.flagged(3.0).contains(0))
+  }
+}

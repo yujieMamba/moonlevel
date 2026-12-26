@@ -93,3 +93,17 @@ pub fn Network::benchmark(
   check_point(p, self.count)
   self.control[p]
 }
+
+///|
+// Only derived sigmas undergo sqrt and unit conversion. Snap outward
+// roundoff at the two closed endpoints, never relax raw shot validation.
+fn derived_sigma(s : Double) -> Double {
+  let guard_band = 4.0 * 2.220446049250313e-16
+  if s < 1.0e-6 && s >= 1.0e-6 * (1.0 - guard_band) {
+    1.0e-6
+  } else if s > 100.0 && s <= 100.0 * (1.0 + guard_band) {
+    100.0
+  } else {
+    s
+  }
+}

@@ -35,25 +35,31 @@ pub fn check_pair(
   let right = LevelSum::new()
   right.add_reading(-backward.rise)
   let numerator = LevelSum::new()
-  let scale = 1099511627776.0 // 2^40 keeps scaled variances above one.
-  numerator.add_scaled(left, w * scale)
-  numerator.add_scaled(right, v * scale)
-  let mean = numerator.value() / ((v + w) * scale)
+  let denominator = LevelSum::new()
+  add_pair_term(numerator, denominator, left, backward.sigma)
+  add_pair_term(numerator, denominator, right, forward.sigma)
+  // Correct the quotient with the unrounded remainder. Even one ulp in
+  // the pooled rise can change a later small displacement at its cutoff.
+  let mean = numerator.quotient(denominator).value()
   let merged : Shot = {
     start: forward.start,
     end: forward.end,
     rise: mean
     .max(forward.rise.min(-backward.rise))
     .min(forward.rise.max(-backward.rise)),
-    sigma: (v * w / (v + w)).sqrt(),
+    sigma: derived_sigma((v * w / (v + w)).sqrt()),
   }
+  // Opposite collimation corrections can recur in binary. Only account
+  // for lost input bits when deciding, never alter the reported residual.
+  let uncertainty = (rise_roundoff(forward.rise) + rise_roundoff(backward.rise)) /
+    sigma
   // The combined estimate can be more precise than any admissible raw shot.
   {
     merged,
     disagreement,
     sigma,
     standardized,
-    accepted: meets_cutoff(cutoff, standardized.abs()),
+    accepted: meets_cutoff(cutoff + uncertainty, standardized.abs()),
   }
 }
 
@@ -72,4 +78,23 @@ pub fn PairCheck::can_insert(self : PairCheck) -> Bool {
 // to the operands; there is no absolute dead zone near zero.
 fn meets_cutoff(value : Double, minimum : Double) -> Bool {
   value >= minimum || minimum - value <= 128.0 * 2.220446049250313e-16 * minimum
+}
+
+///|
+// After clearing the inverse variances, each reading is multiplied by
+// the other run's variance. Keep the same expansion in both sums.
+fn add_pair_term(
+  numerator : LevelSum,
+  denominator : LevelSum,
+  reading : LevelSum,
+  sigma : Double,
+) -> Unit {
+  let scale = 1048576.0 // common 2^20 factor before squaring
+  let high = sigma * scale
+  let low = decimal_tail(sigma, places=17) * scale
+  let s = LevelSum::new(initial=high)
+  s.add(low)
+  let variance = s.times(s)
+  denominator.add_scaled(variance, 1.0)
+  numerator.add_product(reading, variance)
 }
