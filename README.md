@@ -9,7 +9,7 @@
 ```sh
 moon new demo --user test --name demo
 cd demo
-moon add yujieMamba/moonlevel@0.2.0
+moon add yujieMamba/moonlevel@0.2.1
 ```
 
 把 `cmd/main/moon.pkg` 替换为以下内容。
@@ -69,6 +69,8 @@ moon run cmd/main --target wasm-gc --deny-warn
 2. `adjust` 消去固定点，以路径高程为初值，最小化各测段改正数除以标准差后的平方和。分开保留基准权重和点间权重，用对角缩放的 Cholesky 分解求解，再在测段上迭代改正。设自由点数为 n、测段数为 m，普通平差的时间为 O(m + n³)，空间为 O(m + n²)。`robust` 使用有权重下限的 Huber 迭代，不会自动删除测段。`converged` 为真要求迭代高程变化足够小，且通过当前分段的平衡检查。若校正步跨越分段边界，不能用原分段的曲率证明收敛。若两组冲突观测在近乎平坦的目标函数上缓慢移动，到迭代上限仍可能返回 `false`；请勿将这种结果作为已收敛解。
 3. `Solution.precision` 由同一分解求协方差，以强连接邻点或基准为参照回代并逐列检查平衡，避免长公共路径掩盖短测段对偏差的影响。`elevation` 和 `difference` 返回估值及标准差。后者在相近方差相减时改用三角分解传播。`contrast` 可计算线性组合。`diagnose` 返回冗余度和单位权中误差，零自由度时后者为 `None`。先验精度不会再乘以该统计量。协方差逐列精化的时间为 O(n³ + nm)。对初算冗余度低于 `1/16` 的非关键段，诊断会单独删段重算，避免两个近似相等的方差相减；每次重算另需 O(m + n³) 时间。`omit` 对丢失基准或无法稳定重算的测段返回 `None`。
 4. `budget` 分解单点方差，`bias_shift` 传播指定偏差，`omit` 估计留一影响，`check_benchmark` 释放一个控制点复核。`estimate_trend` 对独立多期估值拟合线性趋势，时间单位由调用方统一。完整签名见 [公开接口](pkg.generated.mbti)。
+
+**怎样读 `RobustFit.objective`？** 判断是否收敛，请看 `RobustFit.converged`，不要看损失值的大小。`objective` 是用最终解和各测段的**原始标准差**计算的 Huber 损失之和。令 `z = |拟合高差 − 观测高差| / 原始标准差`，当 `z ≤ k` 时，该段贡献 `z² / 2`；否则贡献 `k × (z − k / 2)`。迭代时会设置权重下限，使有效标准差不超过 100 米；计算 `objective` 时不使用这个下限。
 
 ### 适用范围和错误
 
