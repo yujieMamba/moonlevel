@@ -1,5 +1,9 @@
 # 版本记录
 
+## 0.2.2
+
+- 补充极端权比下删段重算的说明和回归测试，区分 `omit` 返回 `None` 与 `diagnose`、`report` 抛出 `Numeric("ill-conditioned datum")` 的情况。数值保护和公开接口不变。
+
 ## 0.2.1
 
 - 补充 `RobustFit.objective` 的计算公式，说明迭代权重下限与损失计算的区别，以及如何用 `converged` 判断收敛。算法和公开接口不变。
